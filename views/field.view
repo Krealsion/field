@@ -1,0 +1,65 @@
+# The field's bar, its shop of recruits (hired at the base) and its powers, built by core/view and built again whenever
+# this file changes. Each session keeps its own copy, in its home's views/field/ (core/home); this
+# one is what a new copy starts as.
+# Words: {archer} {grenadier} {frostcaller} {alchemist} {mage} {warden} {wall} {moat} {tar} {spikes}
+#   {speed} {send} {meteor} {tab} {barracks} {infirmary} {academy} {sanctum} {forge} {study1..4}
+#   {heal} {haste} {lightning} {quake}
+#   {blizzard} {overcharge}.
+# Flags: shop (no recruit chosen, heroes' tab), builder (the buildings' tab), academy, sanctum, open,
+#   studyN_open, open_map, can_send, has_blizzard, has_overcharge, meteor_ready,
+#   blizzard_ready, overcharge_ready.
+# Clicks: archer grenadier frostcaller alchemist mage warden wall moat tar spikes speed send meteor blizzard
+#   overcharge.
+# The keys (1 to 6 heroes, 7 to 0 defenses, F, Space, Q, W, E) are the field's own, whatever the view shows.
+row spacing=10 pin=bottom offset=-143,-10
+  button "{wall}" click=wall shown=open_map
+  button "{moat}" click=moat shown=open_map
+  button "{tar}" click=tar shown=open_map
+  button "{spikes}" click=spikes shown=open_map
+  button "{speed}" click=speed
+  button "{send}" click=send primary enabled=can_send
+column spacing=8 width=270 pin=bottom-right offset=-8,-10
+  column spacing=4 width=fill shown=academy
+    text "Studies" size=14 faint
+    grid columns=2 spacing=4 width=fill
+      button "{study1}" click=study1 width=fill size=12 enabled=study1_open
+      button "{study2}" click=study2 width=fill size=12 enabled=study2_open
+      button "{study3}" click=study3 width=fill size=12 enabled=study3_open
+      button "{study4}" click=study4 width=fill size=12 enabled=study4_open
+  button "{tab}" click=tab width=fill size=13 shown=open
+  grid columns=2 spacing=6 width=fill shown=builder
+    button "{barracks}" click=barracks width=fill size=13
+    button "{infirmary}" click=infirmary width=fill size=13
+    button "{academy}" click=academy width=fill size=13
+    button "{sanctum}" click=sanctum width=fill size=13
+    button "{forge}" click=forge width=fill size=13
+  grid columns=2 spacing=6 width=fill shown=shop
+    button "{archer}" click=archer width=fill size=14
+    button "{grenadier}" click=grenadier width=fill size=14
+    button "{frostcaller}" click=frostcaller width=fill size=14
+    button "{alchemist}" click=alchemist width=fill size=14
+    button "{mage}" click=mage width=fill size=14
+    button "{warden}" click=warden width=fill size=14
+  grid columns=2 spacing=4 width=fill shown=sanctum
+    button "{heal}" click=heal width=fill size=12
+    button "{haste}" click=haste width=fill size=12
+    button "{lightning}" click=lightning width=fill size=12
+    button "{quake}" click=quake width=fill size=12
+  button "{meteor}" click=meteor width=fill enabled=meteor_ready
+  button "{blizzard}" click=blizzard width=fill shown=has_blizzard enabled=blizzard_ready
+  button "{overcharge}" click=overcharge width=fill shown=has_overcharge enabled=overcharge_ready
+column spacing=4 width=300 padding=8 panel pin=bottom-left offset=32,-70 shown=forge
+  text "Forge: weapons give the attack a pattern; charms its numbers" size=12 faint
+  grid columns=2 spacing=4 width=fill
+    button "{item1}" click=item1 width=fill size=12 enabled=item1_open
+    button "{item7}" click=item7 width=fill size=12 enabled=item7_open
+    button "{item2}" click=item2 width=fill size=12 enabled=item2_open
+    button "{item8}" click=item8 width=fill size=12 enabled=item8_open
+    button "{item3}" click=item3 width=fill size=12 enabled=item3_open
+    button "{item9}" click=item9 width=fill size=12 enabled=item9_open
+    button "{item4}" click=item4 width=fill size=12 enabled=item4_open
+    button "{item10}" click=item10 width=fill size=12 enabled=item10_open
+    button "{item5}" click=item5 width=fill size=12 enabled=item5_open
+    button "{item11}" click=item11 width=fill size=12 enabled=item11_open
+    button "{item6}" click=item6 width=fill size=12 enabled=item6_open
+    button "{item12}" click=item12 width=fill size=12 enabled=item12_open

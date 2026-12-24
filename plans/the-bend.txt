@@ -1,0 +1,44 @@
+# The bend (A at 0,2; along row 2 to column 9, down to row 7, out at 15,7): recruits at the corner,
+# where the way passes twice: a Stormcaller and a Marksman Archer, a Demolisher Grenadier, a
+# Shardcaster Frostcaller, a Toxin Alchemist; and a Warlord Warden on the way itself, at 9,5, holding
+# foes back among them.
+build archer 8 3
+build archer 10 6
+up 8 3 u
+build frostcaller 8 4
+up 10 6 u
+up 8 3 i
+up 10 6 u
+build grenadier 10 3
+up 8 3 u
+up 10 6 u
+build alchemist 8 6
+up 10 3 u
+up 10 3 i
+up 8 4 u
+up 8 4 i
+up 8 6 u
+up 8 6 i
+build warden 9 5
+up 9 5 u
+up 9 5 u
+up 8 3 u
+up 10 6 u
+up 10 3 u
+up 10 3 u
+up 8 4 u
+up 8 4 u
+up 8 6 i
+up 8 6 u
+up 9 5 u
+up 9 5 u
+build archer 5 3
+up 5 3 u
+up 5 3 i
+up 5 3 u
+up 5 3 u
+build grenadier 10 5
+up 10 5 u
+up 10 5 i
+up 10 5 u
+up 10 5 u

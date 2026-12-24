@@ -1,0 +1,61 @@
+# The Keep (keep at 7..8, 4..5; gates at 8,0 0,4 15,4 7,9): a Warden on each face of the keep, where
+# raiders must pass to reach it, ranged heroes behind them, tar before the west and east gates and
+# spikes by the keep. Archers: Stormcaller then Tempest; Grenadiers: Demolisher then Cluster shells;
+# Frostcallers: Glacier then Permafrost; Wardens: Warlord then War cry; Alchemist: Toxin; Mage:
+# Sorcerer then Arcanist.
+build warden 6 4
+build archer 6 3
+build warden 9 5
+build archer 9 6
+tar 2 4
+tar 13 4
+up 6 3 u
+up 9 6 u
+build warden 7 3
+build warden 8 6
+spikes 5 4
+spikes 10 5
+build grenadier 9 3
+up 6 3 i
+up 9 6 i
+build frostcaller 6 6
+up 6 4 u
+up 9 5 u
+up 9 3 u
+up 9 3 i
+up 6 6 u
+up 6 6 u
+up 6 3 u
+up 9 6 u
+build alchemist 10 4
+up 10 4 u
+up 10 4 i
+up 7 3 u
+up 8 6 u
+up 6 4 u
+up 9 5 u
+build mage 5 5
+up 5 5 u
+up 5 5 u
+up 9 3 u
+up 9 3 u
+up 6 6 u
+up 6 6 u
+up 6 3 u
+up 9 6 u
+up 10 4 u
+up 10 4 u
+up 5 5 u
+up 5 5 u
+up 6 4 u
+up 9 5 u
+up 7 3 u
+up 8 6 u
+build archer 7 2
+up 7 2 u
+up 7 2 i
+up 7 2 u
+build archer 8 7
+up 8 7 u
+up 8 7 i
+up 8 7 u

@@ -1,0 +1,80 @@
+# Open ground (A at 0,4, B at 15,4; rocks at 4,1 10,2 5,6 11,7): a maze of four lines down columns
+# 2, 5, 8 and 11, open at the bottom, the top, the bottom and the top in turn, so foes walk down and
+# up corridors two wide; a tower set in a line reaches both corridors beside it.
+# Recruits stand on the lines' walls, out of reach of foes on foot, and reach both corridors; each
+# such wall is built just before its recruit is sent there.
+
+# Column 2, open at rows 8 and 9.
+wall 2 3
+build archer 2 3
+wall 2 5
+build archer 2 5
+wall 2 4
+wall 2 2
+wall 2 6
+wall 2 1
+wall 2 7
+build frostcaller 2 7
+wall 2 0
+# Column 5, open at rows 0 and 1 (the rock at 5,6 is part of it).
+wall 5 4
+build archer 5 4
+wall 5 2
+build grenadier 5 2
+wall 5 3
+wall 5 5
+wall 5 7
+wall 5 8
+wall 5 9
+up 2 3 u
+up 2 5 u
+up 5 4 u
+# Column 8, open at rows 8 and 9.
+wall 8 4
+build archer 8 4
+wall 8 0
+wall 8 1
+wall 8 2
+wall 8 3
+wall 8 5
+wall 8 6
+build grenadier 8 6
+wall 8 7
+up 2 3 i
+up 2 5 u
+up 5 4 i
+up 8 4 u
+up 5 2 u
+# Column 11, open at rows 0 and 1 (the rock at 11,7 is part of it).
+wall 11 4
+build archer 11 4
+wall 11 2
+wall 11 3
+wall 11 5
+build frostcaller 11 5
+wall 11 6
+wall 11 8
+build archer 11 8
+wall 11 9
+up 8 4 u
+up 11 4 u
+up 2 7 u
+up 2 3 u
+up 2 5 u
+up 5 4 u
+up 8 6 u
+up 5 2 i
+up 11 4 i
+up 2 7 i
+up 8 4 u
+up 11 4 u
+up 5 4 u
+up 8 6 i
+up 2 5 u
+up 11 5 u
+up 11 5 i
+up 5 2 u
+up 8 6 u
+up 11 8 u
+up 11 8 u
+up 11 8 u
