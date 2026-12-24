@@ -211,6 +211,37 @@ ZEN_TEST("what is kept of a recruit's numbers is what they are worked out to be,
   ZEN_CHECK_SAME(p.trouble(), "");
 }
 
+ZEN_TEST("of foes that are as near the way out, a volley is for those that came first, on every system") {
+  Play p;
+  p.begin("Open ground");
+  Field& f = p.field();
+  f.money = 100000, f.lives = 100000;
+  p.hire(Key::Num5, 6, 5);
+  f.selected = 0;
+  for (const Key k : {Key::U, Key::I, Key::U, Key::U}) p.press(k);
+  ZEN_CHECK(f.towers.size() == 1 && std::ranges::find(f.towers[0].taken, "doom") != f.towers[0].taken.end()); // five at once
+  f.towers[0].at = f.towers[0].goal; // it is at its post already
+  p.press(Key::Space);
+  f.enemies.clear(), f.shots.clear();
+  // Three tiles with sixteen on each, one after the other: more than any library sorts by putting each in its place.
+  for (int n = 0; n < 48; ++n) {
+    f.add_enemy(Field::kind_named("grunt"), nullptr, 0, 0);
+    Enemy& e = f.enemies.back();
+    e.next_col = 5 + n % 3, e.next_row = 4, e.at = {24 + 56 * e.next_col + 28.0, 60 + 56 * e.next_row + 28.0}, e.health = e.most = 1e6;
+  }
+  double nearest = 1e300;
+  for (const Enemy& e : f.enemies) nearest = std::min(nearest, f.remaining(e));
+  std::vector<int> first;
+  for (const Enemy& e : f.enemies)
+    if (f.remaining(e) == nearest) first.push_back(e.id);
+  ZEN_CHECK_SAME(first.size(), 16u);
+  f.towers[0].cooldown = 0;
+  for (int n = 0; n < 60 && f.shots.empty(); ++n) p.step(1);
+  if (f.shots.size() != 5) return testing::failed(__FILE__, __LINE__, std::format("{} shots, and not five, by {}", f.shots.size(), p.words()));
+  std::erase(first, f.shots.back().target); // the one it aims at itself is shot at last
+  for (int n = 0; n < 4; ++n) ZEN_CHECK_SAME(f.shots[std::size_t(n)].target, first[std::size_t(n)]);
+}
+
 ZEN_TEST("what stands on a tile is what a look through all of it finds, also as walls are built, taken down and broken") {
   Play p;
   p.begin("Open ground");

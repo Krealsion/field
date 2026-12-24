@@ -2699,7 +2699,7 @@ private:
         for (const Enemy& o : enemies)
           if (o.id != e.id && (hits_air || !flies(o)) && where(o).distance_to(from) <= get(s, "range") * tile)
             others.push_back({remaining(o), &o});
-        std::ranges::sort(others, {}, &std::pair<double, const Enemy*>::first);
+        std::ranges::stable_sort(others, {}, &std::pair<double, const Enemy*>::first);
         for (int n = 0; n < more && n < int(others.size()); ++n) {
           Shot extra = shot;
           extra.toward = where(*others[std::size_t(n)].second), extra.target = others[std::size_t(n)].second->id;
