@@ -14,10 +14,11 @@
 // overcharge once researched; Escape lets go. In the command: a click takes research, Enter
 // starts a run on The bend. F9 gives 500 money in a run and 10 stars in the command, said in the
 // notes, for trying things.
-#include <zengine.hpp>
+#include "aim.hpp"
 
-#include <aim.hpp>
-#include <grid.hpp>
+#include <zengine.hpp>
+#include <zengine/grid.hpp>
+
 #include <tree.hpp>
 #include <view.hpp>
 #include <waves.hpp>
@@ -1127,7 +1128,7 @@ public:
         g.fill_rectangle({m.x + c * cw, m.y + r * ch, cw + 0.5, ch + 0.5}, col);
       }
     for (const Wall& w : walls) g.fill_rectangle({m.x + w.col * cw, m.y + w.row * ch, cw, ch}, Color::hex(0xb0a890));
-    const Vector2 o{board().x, board().y};
+    const Vector2 o = board().at;
     for (const Enemy& e : enemies) g.fill_circle({m.x + (e.at.x - o.x) * sx, m.y + (e.at.y - o.y) * sy}, 2, Color::hex(0xff5040));
     for (const Tower& t : towers)
       if (!down(t)) g.fill_circle({m.x + (t.at.x - o.x) * sx, m.y + (t.at.y - o.y) * sy}, 2.5, Color::hex(0x60d0ff));
@@ -1144,7 +1145,7 @@ public:
     for (Tower& t : towers)
       if (t.health < 0) {
         // Kept from when it was a tower: it stands where it was built, as a recruit at its post.
-        t.at = t.goal = v(board().center({t.col, t.row}));
+        t.at = t.goal = board().center({t.col, t.row});
         t.health = get(stats_of(t), "hp");
       }
     if (over()) return;
@@ -1154,7 +1155,7 @@ public:
       if (big() && minimap().contains(input.mouse())) {
         // A click on the minimap looks there.
         const Rectangle m = minimap();
-        look_at({board().x + (input.mouse().x - m.x) / m.width * cols * tile, board().y + (input.mouse().y - m.y) / m.height * rows * tile});
+        look_at({board().at.x + (input.mouse().x - m.x) / m.width * cols * tile, board().at.y + (input.mouse().y - m.y) / m.height * rows * tile});
       } else if (view_box().contains(input.mouse())) {
         if (aiming) drop_meteor(mouse_world());
         else if (spell_aim != no_spell) cast(mouse_world());
@@ -1214,12 +1215,12 @@ public:
     {
     auto inside = g.clipped(view_box());
     auto shifted = g.moved(Vector2{} - cam);
-    const living::Grid b = board();
+    const Grid b = board();
     const int c0 = std::max(0, int(cam.x / tile)), c1 = std::min(cols, int((cam.x + view_box().width) / tile) + 1);
     const int r0 = std::max(0, int(cam.y / tile)), r1 = std::min(rows, int((cam.y + view_box().height) / tile) + 1);
     for (int r = r0; r < r1; ++r)
       for (int c = c0; c < c1; ++c) {
-        const Rectangle cell{b.x + c * tile + 1, b.y + r * tile + 1, tile - 2, tile - 2};
+        const Rectangle cell{b.at.x + c * tile + 1, b.at.y + r * tile + 1, tile - 2, tile - 2};
         const char t = tile_of({c, r});
         if (water(t)) {
           g.fill_rectangle({cell.x - 1, cell.y - 1, tile, tile}, Color::hex(0x24507a));
@@ -1227,11 +1228,11 @@ public:
           continue;
         }
         g.fill_rectangle(cell, t == '.' || t == 'x' ? Color::hex(0x2f4a2a) : is_keep(t) && big() ? Color::hex(0x9a8050) : Color::hex(0x8a7650));
-        if (t == 'x') g.fill_circle(v(b.center({c, r})), tile * 0.36, Color::hex(0x8a8a80), Color::hex(0x55554e));
+        if (t == 'x') g.fill_circle(b.center({c, r}), tile * 0.36, Color::hex(0x8a8a80), Color::hex(0x55554e));
       }
     for (const Wall& w : walls) {
-      const Rectangle box{b.x + w.col * tile + 4, b.y + w.row * tile + 4, tile - 8, tile - 8};
-      const Rectangle whole{b.x + w.col * tile, b.y + w.row * tile, tile, tile};
+      const Rectangle box{b.at.x + w.col * tile + 4, b.at.y + w.row * tile + 4, tile - 8, tile - 8};
+      const Rectangle whole{b.at.x + w.col * tile, b.at.y + w.row * tile, tile, tile};
       if (w.kind == moat_defense) {
         g.fill_rectangle(whole, Color::hex(0x2a5a8a));
         g.draw_line({whole.x + 8, whole.y + 20}, {whole.x + 24, whole.y + 16}, Color::hex(0x6aa0d0), 2);
@@ -1253,7 +1254,7 @@ public:
     }
     for (const Building& bu : buildings) {
       const BuildingInfo& info = building_info[std::size_t(bu.kind)];
-      const Rectangle box{b.x + bu.col * tile + 5, b.y + bu.row * tile + 5, tile * 2 - 10, tile * 2 - 10};
+      const Rectangle box{b.at.x + bu.col * tile + 5, b.at.y + bu.row * tile + 5, tile * 2 - 10, tile * 2 - 10};
       g.fill_rectangle({box.x + 6, box.y + 10, box.width, box.height}, Color::hex(0x000000).faded(0.25), 8);
       g.fill_rectangle(box, Color::hex(0x6a5a48), Color::hex(0x3a3028), 8);
       g.fill_shape({{box.x - 4, box.y + 30}, {box.x + box.width / 2, box.y - 6}, {box.x + box.width + 4, box.y + 30}},
@@ -1279,11 +1280,11 @@ public:
     if (maps[std::size_t(map)].open) {
       // The way foes will walk now, so the player sees what a build does to it.
       // The way foes will walk now, by what each step costs them, as they walk it.
-      for (const living::Cell in : entries) {
-        living::Cell c = in;
+      for (const Cell in : entries) {
+        Cell c = in;
         for (int n = 0; n < cols * rows; ++n) {
-          g.fill_circle(v(b.center(c)), 3, Color::hex(0xe8d8a0).faded(0.45));
-          const auto next = living::downhill(b, flow, c);
+          g.fill_circle(b.center(c), 3, Color::hex(0xe8d8a0).faded(0.45));
+          const auto next = b.downhill(flow, c);
           if (!next) break;
           c = *next;
         }
@@ -1528,9 +1529,9 @@ private:
     overcharge_left = overcharge_for;
     play(Tone{.from = 300, .to = 1200, .seconds = 0.3});
   }
-  std::vector<living::Cell> entries; ///< the ways in, 'A' on the map; foes take them in turn
+  std::vector<Cell> entries; ///< the ways in, 'A' on the map; foes take them in turn
   std::vector<Vector2> entry_points; ///< a tile off the board, beyond each
-  living::Cell exit_cell;
+  Cell exit_cell;
   Vector2 exit_point;                ///< a tile off the board, beyond it
   std::vector<int> flow;            ///< each tile's cost to the keep, by core/grid's costs_to
   std::vector<int> sapper_flow;     ///< the same for a sapper, whose way may go through walls
@@ -1655,7 +1656,7 @@ private:
     while (rank < int(rank_kills.size()) && t.kills >= rank_kills[std::size_t(rank)]) ++rank;
     return rank;
   }
-  bool wall_at(living::Cell c) const {
+  bool wall_at(Cell c) const {
     const Wall* w = defense_at(c);
     return w && w->kind == wall_defense;
   }
@@ -1668,17 +1669,17 @@ private:
   static constexpr int building_choice = wall_choice + defense_kinds; ///< and on: clicks put up a building
   bool raising() const { return choice >= building_choice && choice < building_choice + building_kinds; }
   /// The building on a tile, if any.
-  const Building* building_at(living::Cell c) const {
+  const Building* building_at(Cell c) const {
     const int i = on_tile(building_on, c);
     return i < 0 ? nullptr : &buildings[std::size_t(i)];
   }
-  int on_tile(const std::vector<int>& what, living::Cell c) const {
+  int on_tile(const std::vector<int>& what, Cell c) const {
     return board().inside(c) && !what.empty() ? what[std::size_t(board().index(c))] : -1;
   }
   bool has(int kind) const {
     return std::ranges::any_of(buildings, [&](const Building& b) { return b.kind == kind; });
   }
-  Vector2 middle_of(const Building& b) const { return v(board().center({b.col, b.row})) + Vector2{tile / 2, tile / 2}; }
+  Vector2 middle_of(const Building& b) const { return board().center({b.col, b.row}) + Vector2{tile / 2, tile / 2}; }
   /// The nearest barracks to a point, or the keep where there is none: where heroes come and rise.
   Vector2 muster(Vector2 near) const {
     Vector2 best = base_point();
@@ -1689,16 +1690,16 @@ private:
     return best;
   }
   /// Puts up a building with its top left on a tile: four tiles of free open ground, leaving the ways open.
-  void raise(int kind, living::Cell at) {
+  void raise(int kind, Cell at) {
     const BuildingInfo& info = building_info[std::size_t(kind)];
     for (int dc = 0; dc < 2; ++dc)
       for (int dr = 0; dr < 2; ++dr)
         if (!maps[std::size_t(map)].open || !buildable({at.col + dc, at.row + dr})) return log("No {} there: the ground is not free", info.name);
-    const living::Grid b = board();
-    const auto after = living::distances_to(b, exit_cell, [&](living::Cell x) {
+    const Grid b = board();
+    const auto after = b.distances_to(exit_cell, [&](Cell x) {
       return (x.col >= at.col && x.col <= at.col + 1 && x.row >= at.row && x.row <= at.row + 1) || !walkable(x);
     });
-    for (const living::Cell in : entries)
+    for (const Cell in : entries)
       if (after[std::size_t(b.index(in))] < 0) return log("No {} there: that would close the way", info.name);
     if (money < info.cost) return log("Not enough money for {}", info.name);
     money -= info.cost;
@@ -1733,36 +1734,36 @@ private:
 
   // ---- the board ----
 
-  living::Grid board() const {
-    return {.cols = cols, .rows = rows, .x = 24, .y = 60, .size = tile};
+  Grid board() const {
+    return {.cols = cols, .rows = rows, .at = {24, 60}, .tile = tile};
   }
-  char tile_of(living::Cell c) const {
+  char tile_of(Cell c) const {
     if (c.col < 0 || c.row < 0 || c.col >= cols || c.row >= rows) return 'x';
     const auto& lines = rows_of(map);
     if (c.row >= int(lines.size()) || c.col >= int(lines[std::size_t(c.row)].size())) return 'x';
     return lines[std::size_t(c.row)][std::size_t(c.col)];
   }
-  bool built_on(living::Cell c) const { return defense_at(c) != nullptr; }
-  const Wall* defense_at(living::Cell c) const {
+  bool built_on(Cell c) const { return defense_at(c) != nullptr; }
+  const Wall* defense_at(Cell c) const {
     const int i = on_tile(wall_on, c);
     return i < 0 ? nullptr : &walls[std::size_t(i)];
   }
   static bool is_keep(char t) { return t == 'K' || t == 'B'; }
   /// Ground a foe on foot may walk at all (a path, a way in, the keep, or open ground), defenses aside.
-  bool ground(living::Cell c) const {
+  bool ground(Cell c) const {
     const char t = tile_of(c);
     return t == '=' || t == 'A' || is_keep(t) || (t == '.' && maps[std::size_t(map)].open);
   }
   static bool water(char t) { return t == 'w'; }
   /// Where a foe on foot can go: ground with no wall or moat on it.
-  bool walkable(living::Cell c) const {
+  bool walkable(Cell c) const {
     if (!ground(c) || building_at(c)) return false;
     const Wall* d = defense_at(c);
     return !d || (d->kind != wall_defense && d->kind != moat_defense);
   }
   /// What stepping into a tile costs a foe on foot, for `core/grid`'s `costs_to`: tar and spikes
   /// cost more, so foes go round them where that is cheaper; a wall only a sapper's way, to break.
-  int step_cost(living::Cell c, bool sapper) const {
+  int step_cost(Cell c, bool sapper) const {
     if (!ground(c) || building_at(c)) return -1;
     if (const Wall* d = defense_at(c)) switch (d->kind) {
         case wall_defense: return sapper ? 6 : -1;
@@ -1773,10 +1774,10 @@ private:
       }
     return 1;
   }
-  bool buildable(living::Cell c) const { return tile_of(c) == '.' && !built_on(c) && !building_at(c); }
+  bool buildable(Cell c) const { return tile_of(c) == '.' && !built_on(c) && !building_at(c); }
   /// The point a tile beyond an edge tile, off the board: where foes come from or go to.
-  Vector2 off_board(living::Cell c) const {
-    const Vector2 at = v(board().center(c));
+  Vector2 off_board(Cell c) const {
+    const Vector2 at = board().center(c);
     if (c.col == 0) return at - Vector2{tile, 0};
     if (c.col == cols - 1) return at + Vector2{tile, 0};
     if (c.row == 0) return at - Vector2{0, tile};
@@ -1788,13 +1789,13 @@ private:
     const auto& lines = rows_of(map);
     rows = int(lines.size()), cols = lines.empty() ? 16 : int(lines.front().size());
     laid_for = map, ++ways_version;
-    const living::Grid b = board();
+    const Grid b = board();
     wall_on.assign(std::size_t(b.count()), -1), building_on.assign(std::size_t(b.count()), -1);
     for (int i = int(walls.size()) - 1; i >= 0; --i)
       if (b.inside({walls[std::size_t(i)].col, walls[std::size_t(i)].row})) wall_on[std::size_t(b.index({walls[std::size_t(i)].col, walls[std::size_t(i)].row}))] = i;
     for (int i = int(buildings.size()) - 1; i >= 0; --i)
       for (int n = 0; n < 4; ++n)
-        if (const living::Cell c{buildings[std::size_t(i)].col + n % 2, buildings[std::size_t(i)].row + n / 2}; b.inside(c)) building_on[std::size_t(b.index(c))] = i;
+        if (const Cell c{buildings[std::size_t(i)].col + n % 2, buildings[std::size_t(i)].row + n / 2}; b.inside(c)) building_on[std::size_t(b.index(c))] = i;
     entries.clear(), entry_points.clear();
     for (int r = 0; r < rows; ++r)
       for (int c = 0; c < cols; ++c) {
@@ -1805,20 +1806,20 @@ private:
       for (int c = 0; c < cols && !found; ++c)
         if (is_keep(tile_of({c, r}))) exit_cell = {c, r}, found = true;
     if (entries.empty()) entries.push_back({0, 0}), entry_points.push_back(off_board({0, 0}));
-    exit_point = v(b.center(exit_cell)); // the keep; foes that reach it lay siege to it there
-    flow = living::costs_to(b, exit_cell, [this](living::Cell c) { return step_cost(c, false); });
-    sapper_flow = living::costs_to(b, exit_cell, [this](living::Cell c) { return step_cost(c, true); });
+    exit_point = b.center(exit_cell); // the keep; foes that reach it lay siege to it there
+    flow = b.costs_to(exit_cell, [this](Cell c) { return step_cost(c, false); });
+    sapper_flow = b.costs_to(exit_cell, [this](Cell c) { return step_cost(c, true); });
   }
   /// Whether building on a tile would leave a foe no way out, or stand where one is walking.
-  std::string closes(living::Cell c) const {
+  std::string closes(Cell c) const {
     if (!maps[std::size_t(map)].open) return {};
-    const living::Grid b = board();
-    const auto after = living::distances_to(b, exit_cell, [&](living::Cell x) { return x == c || !walkable(x); });
-    for (const living::Cell in : entries)
+    const Grid b = board();
+    const auto after = b.distances_to(exit_cell, [&](Cell x) { return x == c || !walkable(x); });
+    for (const Cell in : entries)
       if (after[std::size_t(b.index(in))] < 0) return "that would close the way";
     for (const Enemy& e : enemies) {
       if (flies(e) || e.next_col < 0) continue;
-      const living::Cell next{e.next_col, e.next_row};
+      const Cell next{e.next_col, e.next_row};
       if (next == c || b.cell_at({e.at.x, e.at.y}) == c) return "a foe is there";
       if (after[std::size_t(b.index(next))] < 0) return "that would shut a foe in";
     }
@@ -1828,13 +1829,13 @@ private:
   /// The point it walks to now.
   Vector2 goal_of(const Enemy& e) const {
     if (flies(e) || e.next_col < 0) return exit_point;
-    return v(board().center({e.next_col, e.next_row}));
+    return board().center({e.next_col, e.next_row});
   }
   /// How far it has yet to go, in pixels.
   double remaining(const Enemy& e) const {
     double rest = e.at.distance_to(goal_of(e));
     if (!flies(e) && e.next_col >= 0) {
-      const living::Grid b = board();
+      const Grid b = board();
       const auto& field = enemy_kinds[e.kind].role == sapper_role ? sapper_flow : flow;
       const int steps = field.empty() ? 0 : std::max(0, field[std::size_t(b.index({e.next_col, e.next_row}))]);
       rest += (steps + 1) * tile;
@@ -1843,7 +1844,7 @@ private:
   }
   /// Walks it on by `step` pixels: to its tile, then downhill on the flow, then out. True when out.
   bool walk(Enemy& e, double step) {
-    const living::Grid b = board();
+    const Grid b = board();
     for (int turns = 0; step > 0 && turns < 8; ++turns) {
       const Vector2 goal = goal_of(e);
       const double gap = e.at.distance_to(goal);
@@ -1853,7 +1854,7 @@ private:
       }
       e.at = goal, step -= gap;
       if (flies(e) || e.next_col < 0) return true;
-      const living::Cell here{e.next_col, e.next_row};
+      const Cell here{e.next_col, e.next_row};
       if (is_keep(tile_of(here))) return true; // at the keep
       e.leaping = false;
       if (enemy_kinds[e.kind].leaps && e.leap_wait <= 0)
@@ -1864,7 +1865,7 @@ private:
           continue;
         }
       const bool sapper = enemy_kinds[e.kind].role == sapper_role;
-      const auto next = here == exit_cell ? std::nullopt : living::downhill(b, sapper ? sapper_flow : flow, here, {e.face_col, e.face_row});
+      const auto next = here == exit_cell ? std::nullopt : b.downhill(sapper ? sapper_flow : flow, here, {e.face_col, e.face_row});
       if (next && sapper)
         if (const Wall* w = defense_at(*next); w && w->kind == wall_defense) return false; // it breaks the wall first
       if (next) e.face_col = next->col - here.col, e.face_row = next->row - here.row, e.next_col = next->col, e.next_row = next->row;
@@ -1874,14 +1875,14 @@ private:
   }
   /// Where a leaper at `here` would land: two tiles on, over a wall or tower, on a tile it can
   /// walk, when that cuts at least `leap_saves` steps from its way out; the one that cuts most.
-  std::optional<living::Cell> leap_from(living::Cell here) const {
-    const living::Grid b = board();
+  std::optional<Cell> leap_from(Cell here) const {
+    const Grid b = board();
     if (flow.empty() || here == exit_cell) return std::nullopt;
     const int from = flow[std::size_t(b.index(here))];
-    std::optional<living::Cell> best;
+    std::optional<Cell> best;
     int best_saved = leap_saves - 1;
-    for (const living::Cell d : {living::Cell{1, 0}, {0, 1}, {-1, 0}, {0, -1}}) {
-      const living::Cell over{here.col + d.col, here.row + d.row}, land{here.col + 2 * d.col, here.row + 2 * d.row};
+    for (const Cell d : {Cell{1, 0}, {0, 1}, {-1, 0}, {0, -1}}) {
+      const Cell over{here.col + d.col, here.row + d.row}, land{here.col + 2 * d.col, here.row + 2 * d.row};
       const Wall* under = defense_at(over);
       if (!under || (under->kind != wall_defense && under->kind != moat_defense) || !walkable(land) ||
           (rule("thick_walls") > 0 && under->kind == wall_defense))
@@ -1892,16 +1893,15 @@ private:
     }
     return best;
   }
-  static Vector2 v(living::Point p) { return {p.x, p.y}; }
   int tower_at(int c, int r) const {
     for (int i = 0; i < int(towers.size()); ++i)
       if (towers[i].col == c && towers[i].row == r) return i;
     return -1;
   }
-  Vector2 center_of(const Tower& t) const { return t.health < 0 ? v(board().center({t.col, t.row})) : t.at; }
+  Vector2 center_of(const Tower& t) const { return t.health < 0 ? board().center({t.col, t.row}) : t.at; }
   static bool down(const Tower& t) { return t.down_for > 0; }
   /// Where recruits are hired and rise again: the base, at the way out.
-  Vector2 base_point() const { return v(board().center(exit_cell)); }
+  Vector2 base_point() const { return board().center(exit_cell); }
   /// The recruit at a point: one standing within half a tile, or one whose post is the tile.
   int recruit_at(Vector2 p) const {
     int best = -1;
@@ -1941,14 +1941,14 @@ private:
     for (const int id : party)
       for (int i = 0; i < int(towers.size()); ++i)
         if (towers[i].id == id && i != selected) going.push_back(i);
-    const living::Grid b = board();
+    const Grid b = board();
     for (std::size_t n = 0; n < going.size(); ++n) {
       Vector2 at = to;
       if (n > 0) {
         const double a = 6.2832 * double(n - 1) / double(std::max<std::size_t>(1, going.size() - 1));
         at += Vector2{std::cos(a), std::sin(a)} * (tile * (going.size() > 7 ? 0.9 : 0.6));
       }
-      at.x = std::clamp(at.x, b.x + 4.0, b.x + cols * tile - 4), at.y = std::clamp(at.y, b.y + 4.0, b.y + rows * tile - 4);
+      at.x = std::clamp(at.x, b.at.x + 4.0, b.at.x + cols * tile - 4), at.y = std::clamp(at.y, b.at.y + 4.0, b.at.y + rows * tile - 4);
       Tower& t = towers[std::size_t(going[n])];
       t.goal = at;
       if (const auto c = b.cell_at({at.x, at.y})) t.col = c->col, t.row = c->row;
@@ -2364,7 +2364,7 @@ private:
   }
   /// Brawlers go for a hero near them; assassins hunt the hero with the least health left.
   void choose_prey() {
-    const living::Grid b = board();
+    const Grid b = board();
     for (Enemy& e : enemies) {
       const EnemyKind& k = enemy_kinds[e.kind];
       const int was = e.chase;
@@ -2391,13 +2391,13 @@ private:
   }
   /// The way to a hero for foes on foot, kept until the hero is on another tile or the ways change.
   const std::vector<int>& way_to(const Tower& h) {
-    const living::Grid b = board();
+    const Grid b = board();
     const auto c = b.cell_at({h.at.x, h.at.y});
     const int cell = c ? b.index(*c) : -1;
     PreyWay& way = prey_ways[h.id];
     if (way.cell != cell || way.version != ways_version) {
       way.cell = cell, way.version = ways_version;
-      way.field = c ? living::costs_to(b, *c, [this](living::Cell x) { return step_cost(x, false); }) : std::vector<int>();
+      way.field = c ? b.costs_to(*c, [this](Cell x) { return step_cost(x, false); }) : std::vector<int>();
     }
     return way.field;
   }
@@ -2414,9 +2414,9 @@ private:
     if (gap <= tile * 0.35) return true;
     Vector2 target = h->at;
     if (!flies(e) && gap > tile * 1.3) {
-      const living::Grid b = board();
+      const Grid b = board();
       if (const auto c = b.cell_at({e.at.x, e.at.y}))
-        if (const auto next = living::downhill(b, way_to(*h), *c)) target = v(b.center(*next));
+        if (const auto next = b.downhill(way_to(*h), *c)) target = b.center(*next);
     }
     const Vector2 to = target - e.at;
     if (to.length() > 0) e.at += to.normalized() * std::min(step, to.length());
@@ -2436,7 +2436,7 @@ private:
           for (int n = 0; n < k.brood_count; ++n) broods.push_back({into, e});
       }
     for (std::size_t n = 0; n < broods.size(); ++n) add_enemy(broods[n].first, &broods[n].second, 14.0 + 9 * double(n % 3));
-    const living::Grid b = board();
+    const Grid b = board();
     for (Enemy& e : enemies) {
       const EnemyKind& k = enemy_kinds[e.kind];
       if (e.sieging) {
@@ -2450,15 +2450,15 @@ private:
         continue;
       }
       if (k.role == sapper_role && e.held_by == 0 && e.next_col >= 0 && !flies(e))
-        if (const auto here = b.cell_at({e.at.x, e.at.y}); here && e.at.distance_to(v(b.center(*here))) < 2) {
+        if (const auto here = b.cell_at({e.at.x, e.at.y}); here && e.at.distance_to(b.center(*here)) < 2) {
           // A sapper before a wall on its way strikes it until it gives.
-          if (const auto next = living::downhill(b, sapper_flow, *here, {e.face_col, e.face_row}))
+          if (const auto next = b.downhill(sapper_flow, *here, {e.face_col, e.face_row}))
             for (auto w = walls.begin(); w != walls.end(); ++w)
               if (w->col == next->col && w->row == next->row && w->kind == wall_defense) {
                 if (e.frozen_for <= 0 && e.stunned_for <= 0) w->hp -= 30 * (1 + 0.1 * std::max(0, wave)) * dt;
                 if (w->hp <= 0) {
                   log("A sapper broke the wall at {},{}", w->col, w->row);
-                  bursts.push_back({v(b.center(*next)), tile * 0.5, 0.4, 0});
+                  bursts.push_back({b.center(*next), tile * 0.5, 0.4, 0});
                   walls.erase(w);
                   lay_ways();
                 }
@@ -2542,14 +2542,14 @@ private:
   /// Throws a walking foe back `tiles` along its way: uphill on the flow, to a tile it has walked.
   void throw_back(Enemy& e, int tiles) {
     if (flies(e) || enemy_kinds[e.kind].boss || e.next_col < 0 || e.leaping || flow.empty()) return;
-    const living::Grid b = board();
-    living::Cell at{e.next_col, e.next_row};
-    const living::Cell ahead = at;
+    const Grid b = board();
+    Cell at{e.next_col, e.next_row};
+    const Cell ahead = at;
     for (int n = 0; n < tiles; ++n) {
       const int here = flow[std::size_t(b.index(at))];
       bool moved = false;
-      for (const living::Cell d : {living::Cell{-1, 0}, {0, -1}, {0, 1}, {1, 0}}) {
-        const living::Cell back{at.col + d.col, at.row + d.row};
+      for (const Cell d : {Cell{-1, 0}, {0, -1}, {0, 1}, {1, 0}}) {
+        const Cell back{at.col + d.col, at.row + d.row};
         if (back.col < 0 || back.row < 0 || back.col >= cols || back.row >= rows || !walkable(back)) continue;
         if (flow[std::size_t(b.index(back))] == here + 1) {
           at = back, moved = true;
@@ -2560,8 +2560,8 @@ private:
     }
     if (at == ahead) return;
     bursts.push_back({e.at, tile * 0.35, 0.3, 2});
-    e.at = v(b.center(at));
-    if (const auto next = living::downhill(b, flow, at, {e.face_col, e.face_row}))
+    e.at = b.center(at);
+    if (const auto next = b.downhill(flow, at, {e.face_col, e.face_row}))
       e.next_col = next->col, e.next_row = next->row;
     bursts.push_back({e.at, tile * 0.35, 0.3, 2});
   }
@@ -2572,7 +2572,7 @@ private:
       for (Enemy& e : enemies)
         if (!flies(e) && where(e).distance_to(f.at) <= f.radius) wound(e, f.per_second * dt, f.from);
     }
-    const living::Grid b = board();
+    const Grid b = board();
     for (Enemy& e : enemies)
       if (!flies(e))
         if (const auto here = b.cell_at({e.at.x, e.at.y}))

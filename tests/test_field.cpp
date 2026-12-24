@@ -3,8 +3,6 @@
 
 #include <zengine/rehearsal.hpp>
 
-#include <aim.hpp>
-#include <grid.hpp>
 #include <tree.hpp>
 #include <view.hpp>
 #include <waves.hpp>
