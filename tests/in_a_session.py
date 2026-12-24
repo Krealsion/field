@@ -11,13 +11,13 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 weaveros, build = (os.path.abspath(p) for p in sys.argv[1:3])
-port = sys.argv[3] if len(sys.argv) > 3 else "7834"
+port = ["--port", sys.argv[3]] if len(sys.argv) > 3 else []
 
 
 def tried(*how):
     return subprocess.run([sys.executable, "-B", os.path.join(weaveros, "kit", "checks", "try_piece.py"), "field",
                            os.path.join(build, "pieces", "field.wasm"), "--native", os.path.join(build, "Release", "field.dll"),
-                           "--assets", os.path.join(HERE, "..", "assets"), "--port", port, *how]).returncode
+                           "--assets", os.path.join(HERE, "..", "assets"), *port, *how]).returncode
 
 
 def tile(col, row):
@@ -25,7 +25,7 @@ def tile(col, row):
 
 
 # Its words stand on what it keeps, whatever the wave does to it meanwhile.
-failed = tried("--says", "Stars 0", "--says", "Foes: The Horde (F)", "--says", "Start a run on The Realm (Enter)",
+failed = tried("--says", "Stars 0", "--says", "Foes: The Horde (F)", "--says", "Start a run on The bend (Enter)",
                "--do=click:Start a run on The bend", "--do=press:1", "--do=" + tile(8, 3), "--do=press:U", "--do=press:Space",
                "--then", "Wave 1 of 15, The Horde", "--then", "Keep 100", "--then", "(1 of 4 upgrades)", "--then", "(U) Marksman: 55")
 failed |= tried("--held", os.path.join(HERE, "old", "field.held"),
