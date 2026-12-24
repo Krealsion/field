@@ -443,6 +443,7 @@ static const std::vector<std::string>& rows_of(int map) {
   return rows;
 }
 constexpr int first_map = 4; ///< The Realm: what Enter begins, and first in the command
+constexpr int newcomers_map = 0; ///< The bend: the same for who has never held a run, as all of it is in sight
 constexpr int wall_choice = int(tower_kinds.size()); ///< the choice that builds a wall; the next ones moat, tar, spikes
 enum Role { raider_role = 0, brawler_role, assassin_role, sapper_role };
 constexpr double keep_strength = 5; ///< the keep's health: so many times the research's lives
@@ -838,6 +839,7 @@ private:
   int node_at(Vector2 at) const;
   void buy(int i);
   void begin_run(int map);
+  int enter_map() const { return runs > 0 ? first_map : newcomers_map; }
 };
 
 class Field : public GameState {
@@ -941,6 +943,7 @@ public:
     panel.add<Button>([this] { return std::format("Dismiss (S): {}", sell_price()); })
         .width(fill())
         .on_click([this] { sell(); });
+    panel.add<Button>("Back to the recruits (Esc)").width(fill()).on_click([this] { selected = -1, party.clear(); });
 
     auto& coming = root.add<Layout>().panel().spacing(6).width(270).pin(Spot::TopRight, {-8, 60});
     coming.shown_when([this] { return selected_tower() == nullptr && !over() && shown_wave() >= 0; });
@@ -954,10 +957,11 @@ public:
 
     auto& end = root.add<Layout>().panel().spacing(12).align(Align::Center).pin(Spot::Middle);
     end.shown_when([this] { return over(); });
-    end.add<Text>([this] { return lives <= 0 ? std::string("The base fell") : std::string("Every wave held!"); })
+    end.add<Text>([this] { return lives <= 0 ? std::string("The keep fell") : std::string("Every wave held!"); })
         .text_size(34);
     end.add<Text>([this] { return std::format("{} defeated, {} got through", killed, leaked); });
-    end.add<Text>([this] { return std::format("{} waves held: {} stars", held(), stars_won()); });
+    end.add<Text>([this] { return std::format("{} wave{} held: {} star{}", held(), held() == 1 ? "" : "s", stars_won(), stars_won() == 1 ? "" : "s"); });
+    end.add<Text>("Stars buy research, and every run after begins with it.").text_size(15).shown_when([this] { return newcomer(); });
     end.add<Button>("Hold on: endless waves")
         .shown_when([this] { return lives > 0; })
         .on_click([this] {
@@ -972,6 +976,35 @@ public:
     if (const Camp* c = below<Camp>()) research = c->taken;
     money = int(rule("money")) + maps[std::size_t(std::clamp(map, 0, int(maps.size()) - 1))].money;
     lives = int(rule("lives") * keep_strength);
+    ensure_ways();
+    if (big()) look_at(exit_point); // the keep, and not an empty corner
+  }
+
+  /// Whether this is the first run of somebody who has never held one.
+  bool newcomer() const {
+    const Camp* c = below<Camp>();
+    return c && c->runs == 0;
+  }
+  /// What to do next, a sentence or two at a time, for a newcomer, until the third wave is sent.
+  std::string advice() const {
+    if (!newcomer() || over() || wave > 1 || (wave == 1 && wave_running)) return {};
+    if (towers.empty() && !wave_running)
+      return std::format("Foes will come {} to your keep. Hire somebody who stops them: press 1 for an Archer, or click it on the right.",
+                         maps[std::size_t(map)].open ? "from the gates" : "along the path");
+    if (wave < 0) {
+      if (selected >= 0 && towers[std::size_t(selected)].goal.distance_to(base_point()) < tile * 1.5)
+        return std::format("This is your {}, and the ring is how far it shoots. Click on the grass beside the path, and it goes there.",
+                           tower_kinds[std::size_t(towers[std::size_t(selected)].kind)].name);
+      if (towers.size() == 1 && money >= tower_cost(0)) return "Good. Press 1 for one more, and send it to another place that the foes come by.";
+      return "Now press Space, or the blue button, and the first foes come.";
+    }
+    if (wave_running) return "Each one that falls pays you. Each one that gets through costs the keep, and at 0 it falls.";
+    if (wave == 0) {
+      if (std::ranges::all_of(towers, [](const Tower& t) { return t.taken.empty(); }) && money >= 35)
+        return "Held: that is your first star! Now click an Archer and press U, and it hits harder from here on.";
+      return "Hire another (Esc shows them all), or save your money. Space sends the next wave.";
+    }
+    return "That is all there is to it: hire, send, upgrade, Space. A Grenadier is for crowds, a Frostcaller slows them down. F makes it faster.";
   }
 
   // ---- the view: the bar and the powers, from a file among its assets ----
@@ -1230,6 +1263,24 @@ public:
         g.fill_rectangle(cell, t == '.' || t == 'x' ? Color::hex(0x2f4a2a) : is_keep(t) && big() ? Color::hex(0x9a8050) : Color::hex(0x8a7650));
         if (t == 'x') g.fill_circle(b.center({c, r}), tile * 0.36, Color::hex(0x8a8a80), Color::hex(0x55554e));
       }
+    if (tile_of(exit_cell) == 'B') { // on the others the keep's own tiles are seen
+      const Vector2 at = exit_point;
+      const Color stone = Color::hex(0xb8b0a0), dark = Color::hex(0x6a6458);
+      g.fill_rectangle({at.x - 22, at.y - 8, 44, 30}, stone, dark, 2);
+      for (const double x : {-24.0, 12.0}) {
+        g.fill_rectangle({at.x + x, at.y - 18, 12, 40}, stone, dark, 2);
+        g.fill_rectangle({at.x + x - 2, at.y - 24, 16, 8}, stone, dark, 2);
+      }
+      g.fill_rectangle({at.x - 7, at.y + 4, 14, 18}, Color::hex(0x3a3028), 4);
+    }
+    for (const Cell in : entries) // where they come from, until they do
+      if (wave < 0 && !big()) {
+        const Vector2 at = b.center(in);
+        const auto next = b.downhill(flow, in);
+        const Vector2 way = next ? (b.center(*next) - at).normalized() : Vector2{1, 0}, side{-way.y, way.x};
+        for (const double on : {-14.0, 0.0, 14.0})
+          g.fill_shape({at + way * (on + 8), at + way * (on - 4) + side * 10.0, at + way * (on - 4) - side * 10.0}, Color::hex(0xffe0a0).faded(0.7));
+      }
     for (const Wall& w : walls) {
       const Rectangle box{b.at.x + w.col * tile + 4, b.at.y + w.row * tile + 4, tile - 8, tile - 8};
       const Rectangle whole{b.at.x + w.col * tile, b.at.y + w.row * tile, tile, tile};
@@ -1369,6 +1420,14 @@ public:
     }
     }
     if (big()) draw_minimap(g);
+    if (const std::string words = advice(); !words.empty()) {
+      // At the board's lower edge. It is drawn and no component, so that a click on it goes to the board.
+      const Vector2 room = g.measure_text(words, 17, 600);
+      const Rectangle box{view_box().x + view_box().width / 2 - 316 - (big() ? 112 : 0), view_box().y + view_box().height - room.y - 28, 632, room.y + 20};
+      g.fill_rectangle(box, Color::hex(0x10181f).faded(0.92), 8);
+      g.draw_rectangle(box, Color::hex(0xffd860).faded(0.7), 2, 8);
+      g.draw_text(words, Rectangle{box.x + 16, box.y + 10, 600, room.y}, 17, Color::hex(0xfff4d0), Align::Start);
+    }
     if (flash > 0) g.fill_rectangle(screen(), Color::hex(0xe8f8ff).faded(flash * 0.6));
   }
 
@@ -1443,7 +1502,7 @@ private:
   // ---- the run's end ----
   /// Every written wave held, whatever came after.
   bool won() const { return held() >= written_waves; }
-  /// Waves held: every one sent and ended, but for the one the base fell in.
+  /// Waves held: every one sent and ended, but for the one the keep fell in.
   int held() const { return std::max(0, lives > 0 && !wave_running ? wave + 1 : wave); }
   int stars_won() const { return held() + (won() ? stars_for_winning : 0) + bonus_stars; }
   void leave_run();
@@ -2064,13 +2123,19 @@ private:
     const int w = shown_wave();
     return w < 0 ? std::string() : std::format("Wave {}, {}", w + 1, wave_running ? "under way" : "coming");
   }
+  /// More than one of a kind, in words.
+  static std::string many(const std::string& kind) {
+    static const std::map<std::string, std::string> own{{"swarm", "swarmlings"}, {"colossus", "colossi"}, {"crossbowman", "crossbowmen"}, {"fizz", "fizzes"}, {"lich", "liches"}};
+    const auto it = own.find(kind);
+    return it != own.end() ? it->second : kind + "s";
+  }
   std::string wave_words() const {
     const int w = shown_wave();
     if (w < 0) return {};
     std::string out;
     std::vector<std::string> told;
     for (const living::Group& gr : waves.waves[std::size_t(w)].groups) {
-      out += std::format("{} {}", gr.count, gr.kind);
+      out += std::format("{} {}", gr.count, gr.count == 1 ? gr.kind : many(gr.kind));
       const int k = kind_named(gr.kind);
       if (k >= 0 && *enemy_kinds[k].says && std::ranges::find(told, gr.kind) == told.end()) {
         out += std::format(": {}", enemy_kinds[k].says);
@@ -3202,25 +3267,30 @@ Camp::Camp() {
   auto& top = root.add<Layout>().horizontal().spacing(22).pin(Spot::Top, {0, 16});
   top.add<Text>("Command").text_size(26);
   top.add<Text>([this] { return std::format("Stars {}", stars); }).text_size(22);
-  top.add<Text>([this] { return runs ? std::format("{} runs, best {} waves", runs, best) : std::string(); })
+  top.add<Text>([this] { return runs ? std::format("{} run{}, best {} wave{}", runs, runs == 1 ? "" : "s", best, best == 1 ? "" : "s") : std::string(); })
       .text_size(18);
   auto& start = root.add<Layout>().spacing(8).width(370).pin(Spot::BottomRight, {-30, -24});
   start.add<Button>([this] { return std::format("Foes: {} (F)", factions[std::size_t(faction) % factions.size()].name); })
       .width(fill())
       .on_click([this] { faction = (faction + 1) % int(factions.size()); });
   start.add<Text>([this] { return std::string(factions[std::size_t(faction) % factions.size()].says); }).text_size(14);
-  for (int shown = 0; shown < int(maps.size()); ++shown) {
-    const int m = shown == 0 ? first_map : shown <= first_map ? shown - 1 : shown;
-    auto& b = start.add<Button>(std::format("Start a run on {}{}", maps[std::size_t(m)].name, m == first_map ? " (Enter)" : ""))
-                  .width(fill())
-                  .on_click([this, m] { begin_run(m); });
-    if (m == first_map) b.primary();
-    start.add<Text>(std::format("{}", maps[std::size_t(m)].says)).text_size(14);
+  // The map that Enter begins is first, and the others follow in their order; which it is changes with the first run.
+  for (const int first : {newcomers_map, first_map}) {
+    const auto now = [this, first] { return enter_map() == first; };
+    for (int shown = 0; shown < int(maps.size()); ++shown) {
+      const int m = shown == 0 ? first : shown <= first ? shown - 1 : shown;
+      auto& b = start.add<Button>(std::format("Start a run on {}{}", maps[std::size_t(m)].name, m == first ? " (Enter)" : ""))
+                    .width(fill())
+                    .shown_when(now)
+                    .on_click([this, m] { begin_run(m); });
+      if (m == first) b.primary();
+      start.add<Text>(std::format("{}", maps[std::size_t(m)].says)).text_size(14).shown_when(now);
+    }
   }
 }
 
 void Camp::update(double) {
-  if (input.pressed(Key::Enter)) begin_run(first_map);
+  if (input.pressed(Key::Enter)) begin_run(enter_map());
   if (input.pressed(Key::F)) faction = (faction + 1) % int(factions.size());
   if (input.clicked() && input.mouse_over())
     if (const int i = node_at(input.mouse()); i >= 0) buy(i);
@@ -3287,7 +3357,7 @@ void Camp::draw(Graphics& g) {
                                                            : std::format("{} stars", n.cost);
     g.draw_text(under, {box.x + 12, box.y + 31}, 14, ink.faded(0.8));
   }
-  // The side: what the box under the mouse does, or how the last run went.
+  // Under the research: what the box under the mouse does, or how the last run went.
   std::string words;
   if (hover >= 0) {
     const living::Node& n = tree.nodes[std::size_t(hover)];
@@ -3302,16 +3372,17 @@ void Camp::draw(Graphics& g) {
       state.back() = '.';
     } else if (stars < n.cost) state = std::format("Needs {} stars; you have {}.", n.cost, stars);
     else state = std::format("Click to take it, for {} stars.", n.cost);
-    words = std::format("{}\n\n{}.\n\n{}", n.name, n.says, state);
+    words = std::format("{}\n{}.\n{}", n.name, n.says, state);
   } else if (last_waves >= 0) {
-    words = std::format("{}\n\n{} waves held: {} stars.\n\nSpend them on research; every run after begins with it.",
-                        last_won ? "Every wave held!" : "The base fell.", last_waves, last_stars);
+    words = std::format("{} {} wave{} held: {} star{}.\nSpend them here on research: click a box that is lit. Every run after begins with it.",
+                        last_won ? "Every wave held!" : "The keep fell.", last_waves, last_waves == 1 ? "" : "s", last_stars, last_stars == 1 ? "" : "s");
   } else {
-    words = "Hold waves to win stars: one for each wave held, and five more for holding them all.\n\n"
-            "Spend them here on research; every run after begins with it.\n\nPress Enter to start a run.";
+    words = "Foes come in waves, and want to get into your keep. Hire recruits, send them where the foes come by, and hold "
+            "as many waves as you can. Each wave held is a star, and stars buy research in these boxes: every run after begins with it.\n"
+            "Press Enter to begin.";
   }
-  const Vector2 room = g.measure_text(words, 17, 370);
-  g.draw_text(words, Rectangle{820, 110, 370, room.y}, 17, Color::hex(0xdde4ee), Align::Start);
+  const Vector2 room = g.measure_text(words, 17, 720);
+  g.draw_text(words, Rectangle{40, 580, 720, room.y}, 17, Color::hex(0xdde4ee), Align::Start);
 }
 
 ZEN_GAME(Camp)

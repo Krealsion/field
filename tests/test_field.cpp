@@ -102,7 +102,7 @@ int other_tiles(const Field& f) {
 
 } // namespace
 
-ZEN_TEST("a run is played from the command to the base's fall, and pays its stars") {
+ZEN_TEST("a run is played from the command to the keep's fall, and pays its stars") {
   Play p;
   ZEN_CHECK(p.sees("Stars 0") && p.sees("Foes: The Horde (F)"));
   p.begin("The bend");
@@ -113,15 +113,15 @@ ZEN_TEST("a run is played from the command to the base's fall, and pays its star
   p.press(Key::Space);
   p.run(30);
   ZEN_CHECK(p.sees("Wave 1 of 15") && p.sees("Send wave (Space)") && p.sees("Keep 100"));
-  for (int wave = 2; wave <= 15 && !p.sees("The base fell"); ++wave) { // two archers do not hold for long
+  for (int wave = 2; wave <= 15 && !p.sees("The keep fell"); ++wave) { // two archers do not hold for long
     p.press(Key::Space);
-    for (int n = 0; n < 40 && !p.sees("Send wave (Space)") && !p.sees("The base fell"); ++n) p.run(5);
+    for (int n = 0; n < 40 && !p.sees("Send wave (Space)") && !p.sees("The keep fell"); ++n) p.run(5);
   }
-  ZEN_CHECK(p.sees("The base fell"));
+  ZEN_CHECK(p.sees("The keep fell"));
   const int held = p.field().held();
   p.click("Back to the command");
   p.step(2);
-  ZEN_CHECK(held >= 1 && p.sees(std::format("Stars {}", held)) && p.sees(std::format("1 runs, best {} waves", held)));
+  ZEN_CHECK(held >= 1 && p.sees(std::format("Stars {}", held)) && p.sees(std::format("1 run, best {} waves", held)));
   ZEN_CHECK_SAME(p.trouble(), "");
 }
 
@@ -270,5 +270,39 @@ ZEN_TEST("what stands on a tile is what a look through all of it finds, also as 
     ZEN_CHECK_SAME(other_tiles(f), 0);
   }
   ZEN_CHECK(f.walls.size() < stood); // they broke through
+  ZEN_CHECK_SAME(p.trouble(), "");
+}
+
+ZEN_TEST("who has never held a run is told what to do next, one step at a time, and later is not") {
+  Play p;
+  ZEN_CHECK(p.sees("Press Enter to begin.") && p.sees("Start a run on The bend (Enter)"));
+  p.press(Key::Enter);
+  p.step(2);
+  ZEN_CHECK_SAME(p.field().map, 0);
+  ZEN_CHECK(p.sees("press 1 for an Archer") && p.sees("8 grunts"));
+  p.press(Key::Num1);
+  p.step(1);
+  ZEN_CHECK(p.sees("the ring is how far it shoots"));
+  p.tile(8, 3);
+  ZEN_CHECK(p.sees("Press 1 for one more"));
+  p.hire(Key::Num1, 10, 6);
+  p.step(1);
+  ZEN_CHECK(p.sees("Now press Space"));
+  p.press(Key::Space);
+  p.step(1);
+  ZEN_CHECK(p.sees("Each one that falls pays you"));
+  p.run(30);
+  ZEN_CHECK(p.sees("that is your first star") && p.sees("Keep 100"));
+  p.tile(8, 3);
+  p.press(Key::U);
+  ZEN_CHECK(p.sees("Space sends the next wave"));
+  p.click("Leave the run");
+  p.step(2);
+  ZEN_CHECK(p.sees("Start a run on The Realm (Enter)") && p.sees("1 run, best 1 wave"));
+  p.press(Key::Enter);
+  p.step(2);
+  ZEN_CHECK_SAME(p.field().map, 4);
+  ZEN_CHECK(!p.sees("press 1 for an Archer"));
+  ZEN_CHECK(p.field().view_box().moved(p.field().cam).contains(p.field().exit_point)); // it begins at the keep
   ZEN_CHECK_SAME(p.trouble(), "");
 }

@@ -136,8 +136,8 @@ def play(desk, plan, log, map_name=None, faction=None):
         screen = desk.read()
         if "Back to the command" in screen:
             held = re.search(r"(\d+) waves held: (\d+) stars", screen)
-            fell = "The base fell" in screen
-            log(f"run ends: {'the base fell' if fell else 'every wave held'}; "
+            fell = "The keep fell" in screen
+            log(f"run ends: {'the keep fell' if fell else 'every wave held'}; "
                 f"{held.group(1)} waves held, {held.group(2)} stars; {len(todo)} plan steps left")
             desk.do("click:Back to the command")
             return
