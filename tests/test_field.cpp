@@ -37,6 +37,7 @@ struct Play : Rehearsal<Camp> {
   explicit Play(bool files = true) {
     if (files) hand();
   }
+  using RehearsalCore::tell;
   void hand() {
     msg::Files m;
     m.files.push_back({"field.view", as_bytes(the_view())});
@@ -146,14 +147,18 @@ ZEN_TEST("a run goes on through new code as it was") {
   ZEN_CHECK(p.snapshot() == on); // the same luck too
 }
 
-ZEN_TEST("the bar and the shop come with the files a boxed field is handed, though they come after it is made") {
-  Play p(false);
+ZEN_TEST("the bar and the shop are there without its files, and those of its files when they come") {
+  Play p(false); // as one with new code, in a box, or one that looks for them where another session had them
   p.begin("The bend");
-  ZEN_CHECK(p.sees("no view at field.view") && !p.sees("Send wave"));
-  p.hand();
+  ZEN_CHECK(p.sees("Send wave (Space)") && p.sees("6 Warden: 60") && p.sees("Q Meteor") && !p.sees("no view"));
+  p.click("Send wave (Space)");
+  ZEN_CHECK(p.sees("Wave under way"));
+  msg::Files changed;
+  changed.files.push_back({"field.view", as_bytes(the_view() + "text \"{speed}, changed\" pin=middle\n")});
+  p.tell(changed);
   p.step(1);
-  ZEN_CHECK(!p.sees("no view") && p.sees("Send wave (Space)") && p.sees("6 Warden: 60") && p.sees("Q Meteor"));
-  ZEN_CHECK(std::ranges::any_of(p.notes(), [](const std::string& n) { return n.find("field.view: 52 part(s) built") != std::string::npos; }));
+  ZEN_CHECK(p.sees("Speed x1 (F), changed") && p.sees("Wave under way"));
+  ZEN_CHECK(std::ranges::any_of(p.notes(), [](const std::string& n) { return n.find("field.view: 53 part(s) built") != std::string::npos; }));
 }
 
 ZEN_TEST("what is kept of a recruit's numbers is what they are worked out to be, whatever changes them") {

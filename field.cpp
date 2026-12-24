@@ -22,6 +22,8 @@
 #include <view.hpp>
 #include <waves.hpp>
 
+#include <field_view.hpp> // assets/field.view as this was built with it (CMakeLists.txt)
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -974,7 +976,9 @@ public:
   // ---- the view: the bar and the powers, from a file among its assets ----
 
   living::view::Bindings view_names;
-  std::unique_ptr<living::view::File> view; ///< watched
+  std::unique_ptr<living::view::File> view; ///< its asset, watched
+  living::view::Parsed view_fixed;          ///< or, where that is not found, the one it was built with, not watched
+  living::view::Built view_built;
   Layout* view_holder = nullptr;
 
   void name_view() {
@@ -1069,12 +1073,16 @@ public:
     b.flag("overcharge_ready", [this] { return overcharge_wait <= 0 && !over(); });
     b.action("overcharge", [this] { overcharge(); });
   }
-  /// `field.view` is built and watched, so that it can be changed while the field runs. In a box the
-  /// files come after new code has taken over, and it is built then, in the first update.
+  /// `field.view` is built and watched, so that it can be changed while the field runs. Where it is
+  /// not found, the one the field was built with stands in until it is: a boxed field that was given
+  /// new code is made before it is handed its files, and a native one that takes up what another
+  /// session kept looks for them where that session had them.
   void open_view() {
     name_view();
     view = std::make_unique<living::view::File>("field.view", *view_holder, view_names);
-    if (!view->missing()) said_view();
+    if (!view->missing()) return said_view();
+    view_fixed = living::view::parse(field_view);
+    view_built = living::view::build(view_fixed.nodes, *view_holder, view_names);
   }
   void said_view() {
     log("{}", view->said());
@@ -2729,7 +2737,9 @@ private:
   /// Bubbles of the arcane pattern about a hero: the first from the top, the rest spaced round, each
   /// cast with a little chance in its reach, its beat and its axis's turn.
   void swing_bubbles(const Tower& t, const living::Stats& s, int n, double seconds, double per_second) {
-    const double turn = (0.45 + 0.35 * chance()) * (chance() < 0.5 ? -1 : 1);
+    // One draw a line: two in one expression are taken in another order by the box's compiler.
+    const double side = chance() < 0.5 ? -1 : 1;
+    const double turn = (0.45 + 0.35 * chance()) * side;
     const double reach = get(s, "range") * tile * (0.8 + 0.35 * chance());
     const double beat = 1.4 + 0.6 * chance();
     for (int k = 0; k < n; ++k) {
