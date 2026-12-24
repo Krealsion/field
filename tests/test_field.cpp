@@ -323,3 +323,69 @@ ZEN_TEST("a recruit's panel leaves the powers in sight, with two upgrades on off
   }
   ZEN_CHECK(lowest > 0 && lowest + 14 < powers);
 }
+
+/// Where a word stands over the edge of what it stands on, or a button over the edge of its panel: a line for each.
+std::string over_the_edge(const Play& p) {
+  std::string out;
+  std::vector<const Mark*> fills;
+  const auto under = [&](Rectangle r, const Mark* itself) { // the smallest one that its left end lies on
+    const Mark* best = nullptr;
+    const Vector2 at{r.x + 1, r.center().y};
+    for (const Mark* f : fills)
+      if (f != itself && f->covers().contains(at) && f->covers().width > r.width * 0.5 && (!itself || f->covers().height > r.height + 1) &&
+          (!best || f->covers().width * f->covers().height < best->covers().width * best->covers().height))
+        best = f;
+    return best;
+  };
+  const auto over = [&](const Mark& m, const Mark* on, const std::string& what) {
+    if (!on) return;
+    const Rectangle r = m.covers(), b = on->covers();
+    if (r.right() > b.right() + 0.5 || r.bottom() > b.bottom() + 0.5) out += std::format("  {} by {:.0f}, {:.0f}\n", what, r.right() - b.right(), r.bottom() - b.bottom());
+  };
+  std::string last;
+  for (const Mark& m : p.marks()) {
+    if (m.clip && *m.clip == Field::view_box()) continue; // what is drawn in the view ends at its edge
+    if (m.clip) { // in a list that is scrolled: down it may go on, but not across
+      if (m.covers().right() > m.clip->right() + 0.5) out += std::format("  \"{}\" in a list by {:.0f}\n", m.text, m.covers().right() - m.clip->right());
+      continue;
+    }
+    if (m.kind == Mark::Kind::Fill && m.color.alpha > 100 && m.covers().width > 20) {
+      over(m, under(m.covers(), &m), std::format("a box at {:.0f}, {:.0f}", m.covers().x, m.covers().y));
+      fills.push_back(&m);
+    } else if (m.kind == Mark::Kind::Text) {
+      over(m, under(m.covers(), nullptr), "\"" + m.text + "\"");
+    }
+  }
+  return out;
+}
+
+ZEN_TEST("every word stays in its panel, also late in a run, when the numbers are long") {
+  std::string found;
+  Play p;
+  const auto look = [&](const std::string& what) {
+    p.step(3);
+    if (const std::string o = over_the_edge(p); !o.empty()) found += what + ":\n" + o;
+  };
+  Camp& c = *p.state<Camp>();
+  look("the command, first");
+  c.runs = 128, c.best = 214, c.stars = 9999, c.last_waves = 214, c.last_stars = 219, c.last_won = true;
+  for (int foes = 0; foes < 6; ++foes) c.faction = foes, look(std::format("the command, foes {}", foes));
+  c.taken = {"walls", "stonework"};
+  p.begin("The Keep");
+  Field& f = p.field();
+  f.money = 1284500, f.lives = 12500;
+  // No sanctum and no blizzard: with those the powers in the corner reach up under the panel of a chosen recruit.
+  f.raise(forge_building, {13, 1}), f.raise(academy_building, {1, 1}), f.raise(barracks_building, {1, 6});
+  for (int kind = 0; kind < 6; ++kind) p.hire(Key(int(Key::Num1) + kind), 5 + kind, 2);
+  look("the recruits");
+  f.building_tab = true, look("the buildings"), f.building_tab = false;
+  f.wave = 218, f.endless = true;
+  p.step(2);
+  for (int kind = 0; kind < 6; ++kind) {
+    Tower& t = f.towers[std::size_t(kind)];
+    t.kills = 12840, t.dealt = 98765432, t.spent = 24000;
+    f.selected = kind;
+    for (int level = 0; level < 5; ++level) look(std::format("recruit {}, upgrade {}", kind, level)), f.take(level % 2 && f.offered(1) ? 1 : 0);
+  }
+  ZEN_CHECK_SAME(found, "");
+}
