@@ -3,7 +3,7 @@
 #   cmake -S . -B build -DWEAVEROS_DIR=<a clone of WeaverOS> -DPARTS_DIR=<a clone of the shared parts>
 #   cmake --build build --config Release --target field --parallel
 cmake_minimum_required(VERSION 4.2) # as WeaverOS wants it
-project(field VERSION 1.0.0 LANGUAGES CXX)
+project(field VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -30,8 +30,8 @@ target_include_directories(field-view INTERFACE "${CMAKE_CURRENT_BINARY_DIR}/mad
 
 living_add_piece_with_parts(field field.cpp
   PARTS living-grid living-waves living-aim living-tree living-view field-view
-  ABOUT "Version ${PROJECT_VERSION}. The field, a tower defense: recruits that you hire, send and grow hold a keep against waves of foes, on five maps against six kinds of enemy, with research between the runs."
-  SOURCE "the Git repository field, which whoever gave you this .zip has; it has no public address yet.")
+  ABOUT "The field, a tower defense: recruits that you hire, send and grow hold a keep against waves of foes, on five maps against six kinds of enemy, with research between the runs."
+  SOURCE "the Git repository field, which whoever gave you this .zip has. It has no public address yet.")
 
 # Its tests, the field played without a window: ctest --test-dir build -C Release -L field --output-on-failure
 option(FIELD_TESTS "The field's tests" ${PROJECT_IS_TOP_LEVEL})
