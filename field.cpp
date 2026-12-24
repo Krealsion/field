@@ -19,17 +19,13 @@
 #include <aim.hpp>
 #include <grid.hpp>
 #include <tree.hpp>
-#include <home.hpp>
 #include <view.hpp>
 #include <waves.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
 #include <memory>
-#include <sstream>
 #include <array>
 #include <format>
 #include <tuple>
@@ -916,7 +912,7 @@ public:
                         : std::format("Wave {} of {}, {}", wave + 1, written_waves, foes().name);
        }).text_size(22);
 
-    // The bar of towers and the speed and the wave: from views/field.view (with the powers).
+    // The bar of towers and the speed and the wave: from assets/field.view (with the powers).
     view_holder = &root.add<Layout>().width(fill()).height(fill());
     open_view();
 
@@ -975,12 +971,10 @@ public:
     lives = int(rule("lives") * keep_strength);
   }
 
-  // ---- the view: the bar and the powers, from a file each session has its own copy of ----
+  // ---- the view: the bar and the powers, from a file among its assets ----
 
   living::view::Bindings view_names;
-  std::unique_ptr<living::view::File> view; ///< the session's own copy, watched
-  living::view::Parsed view_fixed;          ///< or, where the home is not known, the first, not watched
-  living::view::Built view_built;
+  std::unique_ptr<living::view::File> view; ///< watched
   Layout* view_holder = nullptr;
 
   void name_view() {
@@ -1075,26 +1069,12 @@ public:
     b.flag("overcharge_ready", [this] { return overcharge_wait <= 0 && !over(); });
     b.action("overcharge", [this] { overcharge(); });
   }
-  /// The session's own copy (`<home>/views/field/field.view`, core/home; made from the field's own
-  /// the first time) is built and watched, so it can be changed while the field runs, and a change
-  /// tried in one session does not reach another. Where the home cannot be told, the field's own
-  /// is built once and not watched.
+  /// `field.view` is built and watched, so that it can be changed while the field runs. In a box the
+  /// files come after new code has taken over, and it is built then, in the first update.
   void open_view() {
     name_view();
-    const std::filesystem::path first = std::filesystem::path(LIVING_FIELD_VIEWS) / "field.view";
-    if (const auto own = living::home::own_file("field", "field.view", first, true); own != first) {
-      view = std::make_unique<living::view::File>(own, *view_holder, view_names);
-      log("The field's view, this session's own: {}", own.string());
-      said_view();
-      return;
-    }
-    std::ifstream in(first);
-    std::stringstream text;
-    text << in.rdbuf();
-    view_fixed = living::view::parse(text.str());
-    view_built = living::view::build(view_fixed.nodes, *view_holder, view_names);
-    for (const auto& p : view_fixed.problems) log("field.view, line {}: {}", p.line, p.words);
-    for (const auto& p : view_built.problems) log("field.view, line {}: {}", p.line, p.words);
+    view = std::make_unique<living::view::File>("field.view", *view_holder, view_names);
+    if (!view->missing()) said_view();
   }
   void said_view() {
     log("{}", view->said());
@@ -1147,7 +1127,7 @@ public:
   }
 
   void update(double dt) override {
-    if (view && view->update(dt)) said_view();
+    if (view->update(dt)) said_view();
     ensure_ways();
     if (waves_of != faction) load_waves();
     if (endless) grow_waves(wave + 2);

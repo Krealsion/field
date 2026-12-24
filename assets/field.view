@@ -1,6 +1,5 @@
-# The field's bar, its shop of recruits (hired at the base) and its powers, built by core/view and built again whenever
-# this file changes. Each session keeps its own copy, in its home's views/field/ (core/home); this
-# one is what a new copy starts as.
+# The field's bar, its shop of recruits (hired at the base) and its powers, built by the shared part `view`, and built
+# again whenever this file changes: at once in a native field, and in a boxed one with its next `reload`.
 # Words: {archer} {grenadier} {frostcaller} {alchemist} {mage} {warden} {wall} {moat} {tar} {spikes}
 #   {speed} {send} {meteor} {tab} {barracks} {infirmary} {academy} {sanctum} {forge} {study1..4}
 #   {heal} {haste} {lightning} {quake}

@@ -1,10 +1,10 @@
 """bot.py: plays the field through a session's desk, by a build order, and says how each wave went.
 
 A designer's tool for balance: the same order played against changed numbers says whether a change
-made the game harder or easier. It drives a running field with `kit/guest/guest.py`, as a person
+made the game harder or easier. It drives a running field with WeaverOS's `kit/guest/guest.py`, as a person
 at the desk would: it reads the screen, clicks tiles, presses keys.
 
-    python pieces/game/bot.py --home build/home --as game [--plan plan.txt] [--map "Open ground"] [--runs 1]
+    python bot.py --weaveros C:/src/WeaverOS --as ada [--home <a session's>] [--plan plan.txt] [--map "Open ground"] [--runs 1]
 
 Start it with the field in the command (it starts a run on --map, or presses Enter for the first
 map) or in a run before its first wave. Each
@@ -17,7 +17,7 @@ A plan is lines, # for comments:
     up 8 3 u           the recruit posted there takes its first upgrade on offer (i: its second)
     wall 3 5           a wall on column 3, row 5 (on a map where defenses are built); moat, tar and
                        spikes the same
-Plans for the maps are in pieces/game/plans/.
+Plans for the maps are in plans/. Without --home it plays in the session that runs on this PC.
 Exit: 0 when every run was played to its end, 1 when the desk would not answer.
 """
 import argparse
@@ -28,7 +28,6 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GUEST = os.path.join(HERE, "..", "..", "kit", "guest", "guest.py")
 
 # The board: 56-pixel tiles from (24, 60), as in field.cpp.
 def center(col, row):
@@ -42,13 +41,14 @@ DEFAULT_PLAN = open(os.path.join(HERE, "plans", "the-bend.txt"), encoding="utf-8
 
 
 class Desk:
-    def __init__(self, home, name, piece):
-        self.home, self.name, self.piece = home, name, piece
+    def __init__(self, weaveros, home, name, piece):
+        self.guest = [os.path.join(weaveros, "kit", "guest", "guest.py"), "--as", name, *(["--home", home] if home else [])]
+        self.piece = piece
 
     def ask(self, *args):
         # The door now and then admits no one for a while; a refusal of the field's own is final.
         for tries in range(3):
-            r = subprocess.run([sys.executable, GUEST, "--home", self.home, "--as", self.name, *args],
+            r = subprocess.run([sys.executable, *self.guest, *args],
                                capture_output=True, text=True)
             if r.returncode == 0:
                 return r.stdout
@@ -170,8 +170,9 @@ def play(desk, plan, log, map_name=None, faction=None):
 
 def main():
     ap = argparse.ArgumentParser(description="Plays the field by a build order, through the desk.")
-    ap.add_argument("--home", default=os.environ.get("GUEST_HOME", "build/home"))
-    ap.add_argument("--as", dest="name", default=os.environ.get("GUEST_AS", "game"))
+    ap.add_argument("--weaveros", default=os.path.join(HERE, "..", "WeaverOS"), help="a clone of WeaverOS that is built")
+    ap.add_argument("--home", default=os.environ.get("GUEST_HOME", ""), help="a session's home; without it, that of the one that runs on this PC")
+    ap.add_argument("--as", dest="name", default=os.environ.get("GUEST_AS", ""), help="who plays: a guest that the session knows")
     ap.add_argument("--piece", default="field")
     ap.add_argument("--plan", help="a plan file; without it, the plan written in bot.py")
     ap.add_argument("--map", default="The bend", help="the map to start runs on, by name; The bend if not given")
@@ -187,7 +188,7 @@ def main():
             print(line, flush=True)
             out.write(line + "\n")
             out.flush()
-        desk = Desk(args.home, args.name, args.piece)
+        desk = Desk(args.weaveros, args.home, args.name, args.piece)
         try:
             for _ in range(args.runs):
                 play(desk, plan, log, args.map, args.faction)

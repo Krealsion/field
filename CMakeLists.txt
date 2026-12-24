@@ -1,26 +1,26 @@
-# game's tower defense. From the repository's root it is a piece for the living session, `field`;
-# on its own (cmake -S pieces/game -B <tree>) it is a zengine game in a player of its own.
+# field, a tower defense, an application for WeaverOS (README.md says how it is built and put in).
+#
+#   cmake -S . -B build -DWEAVEROS_DIR=<a clone of WeaverOS> -DPARTS_DIR=<a clone of the shared parts>
+#   cmake --build build --config Release --target field --parallel
+cmake_minimum_required(VERSION 4.2) # as WeaverOS wants it
+project(field VERSION 1.0.0 LANGUAGES CXX)
 
-if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  cmake_minimum_required(VERSION 3.25)
-  project(td LANGUAGES CXX)
-  set(CMAKE_CXX_STANDARD 23)
-  set(ZENGINE "${CMAKE_CURRENT_SOURCE_DIR}/../../engine" CACHE PATH "Where Zengine is")
-  enable_testing()
-  add_subdirectory("${ZENGINE}" zengine)
-  zen_add_game(field field.cpp)
-  set(field_library field-code)
-else()
-  living_add_piece(field field.cpp)
-  set(field_library field)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(WEAVEROS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../WeaverOS" CACHE PATH "A clone of WeaverOS: this is built for the session of that version")
+if(NOT EXISTS "${WEAVEROS_DIR}/cmake/LivingPiece.cmake")
+  message(FATAL_ERROR "There is no WeaverOS at ${WEAVEROS_DIR}. Clone it there, or say where it is: -DWEAVEROS_DIR=<folder>")
 endif()
+set(PARTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../parts" CACHE PATH "A clone of the shared parts, the libraries this stands on")
+if(NOT EXISTS "${PARTS_DIR}/view/view.hpp")
+  message(FATAL_ERROR "There are no shared parts with a view at ${PARTS_DIR}. Clone them there, or say where they are: -DPARTS_DIR=<folder>")
+endif()
+add_subdirectory("${WEAVEROS_DIR}" weaveros EXCLUDE_FROM_ALL)
+add_subdirectory("${PARTS_DIR}" parts EXCLUDE_FROM_ALL)
 
-# The core the field stands on, each with its own cases (ctest -C Release -R living-).
-foreach(part grid waves aim tree view home)
-  if(NOT TARGET living-${part})
-    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../core/${part}" core-${part})
-  endif()
-endforeach()
-target_link_libraries(${field_library} PRIVATE living-grid living-waves living-aim living-tree living-view living-home)
-# The field's view (views/field.view): what each session's own copy starts as.
-target_compile_definitions(${field_library} PRIVATE LIVING_FIELD_VIEWS="${CMAKE_CURRENT_SOURCE_DIR}/views")
+living_add_piece_with_parts(field field.cpp
+  PARTS living-grid living-waves living-aim living-tree living-view
+  ABOUT "Version ${PROJECT_VERSION}. The field, a tower defense: recruits that you hire, send and grow hold a keep against waves of foes, on five maps against six kinds of enemy, with research between the runs."
+  SOURCE "the Git repository field, which whoever gave you this .zip has; it has no public address yet.")
