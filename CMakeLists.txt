@@ -24,3 +24,13 @@ living_add_piece_with_parts(field field.cpp
   PARTS living-grid living-waves living-aim living-tree living-view
   ABOUT "Version ${PROJECT_VERSION}. The field, a tower defense: recruits that you hire, send and grow hold a keep against waves of foes, on five maps against six kinds of enemy, with research between the runs."
   SOURCE "the Git repository field, which whoever gave you this .zip has; it has no public address yet.")
+
+# Its tests, the field played without a window: ctest --test-dir build -C Release -L field --output-on-failure
+option(FIELD_TESTS "The field's tests" ${PROJECT_IS_TOP_LEVEL})
+if(FIELD_TESTS)
+  enable_testing()
+  zen_add_test(test-field tests/test_field.cpp)
+  target_link_libraries(test-field PRIVATE living-grid living-waves living-aim living-tree living-view)
+  target_compile_definitions(test-field PRIVATE FIELD_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+  set_property(TEST test-field PROPERTY LABELS field)
+endif()

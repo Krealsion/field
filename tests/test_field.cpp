@@ -1,0 +1,240 @@
+// The field played without a window, and what it looks up instead of working out held against working it out.
+#include <zengine.hpp>
+
+#include <zengine/rehearsal.hpp>
+
+#include <aim.hpp>
+#include <grid.hpp>
+#include <tree.hpp>
+#include <view.hpp>
+#include <waves.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <fstream>
+#include <memory>
+#include <sstream>
+#include <tuple>
+#include <unordered_map>
+
+// The cases below look at what the field works out for itself.
+#define private public
+#include "../field.cpp"
+#undef private
+
+namespace {
+
+std::string the_view() {
+  std::ifstream in(FIELD_ASSETS "/field.view", std::ios::binary);
+  std::stringstream text;
+  text << in.rdbuf();
+  return text.str();
+}
+
+/// The field in a rehearsal, handed its assets as a session hands them to a boxed one.
+struct Play : Rehearsal<Camp> {
+  explicit Play(bool files = true) {
+    if (files) hand();
+  }
+  void hand() {
+    msg::Files m;
+    m.files.push_back({"field.view", as_bytes(the_view())});
+    tell(m);
+  }
+  Field& field() { return *state<Field>(); }
+  void begin(const std::string& the_map) {
+    click("Start a run on " + the_map);
+    step(2);
+  }
+  /// A click on the middle of a tile, of a map that is seen whole.
+  void tile(int col, int row) { click(Vector2{24 + 56 * col + 28.0, 60 + 56 * row + 28.0}); }
+  void hire(Key kind, int col, int row) {
+    press(kind);
+    tile(col, row);
+    press(Key::Escape);
+  }
+};
+
+/// A recruit's numbers worked out from nothing, as every one was in each step before they were kept.
+living::Stats from_nothing(const Field& f, const Tower& t) {
+  living::Stats s = f.trees[t.kind].apply(f.base_of(t.kind), t.taken);
+  for (const std::string& id : t.gear)
+    if (const int i = Field::item_named(id); i >= 0) s = living::apply(s, Field::item_effects()[std::size_t(i)]);
+  double damage = 0, faster = 0, reach = 0, pierce = 0;
+  for (const Tower& b : f.towers) {
+    if (&b == &t || b.kind != banner_kind || Field::down(b)) continue;
+    const living::Stats bs = f.trees[b.kind].apply(f.base_of(b.kind), b.taken);
+    if (f.center_of(b).distance_to(f.center_of(t)) > Field::get(bs, "aura") * Field::tile + 1) continue;
+    damage = std::max(damage, Field::get(bs, "aura_damage")), faster = std::max(faster, Field::get(bs, "aura_speed"));
+    reach = std::max(reach, Field::get(bs, "aura_range")), pierce = std::max(pierce, Field::get(bs, "aura_pierce"));
+  }
+  s["damage"] *= 1 + damage, s["reload"] /= 1 + faster, s["range"] += reach, s["pierce"] += pierce;
+  if (f.studied("drill")) s["damage"] *= 1.1;
+  if (f.studied("medicine")) s["regen"] += 4;
+  if (f.studied("march")) s["pace"] *= 1.25;
+  if (f.haste_left > 0) s["reload"] /= 1.5, s["pace"] *= 1.5;
+  if (const int rank = Field::rank_of(t); rank > 0) s["damage"] *= 1 + rank_damage * rank, s["hp"] *= 1 + 0.15 * rank;
+  const auto wall = [&](int col, int row) {
+    return std::ranges::any_of(f.walls, [&](const Wall& w) { return w.col == col && w.row == row && w.kind == wall_defense; });
+  };
+  if (const double more = f.rule("lookout"); more > 0 && (wall(t.col + 1, t.row) || wall(t.col - 1, t.row) || wall(t.col, t.row + 1) || wall(t.col, t.row - 1)))
+    s["range"] *= 1 + more;
+  return s;
+}
+
+/// How many recruits have other numbers than those worked out from nothing.
+int others(const Field& f) {
+  f.forget_stats();
+  return int(std::ranges::count_if(f.towers, [&](const Tower& t) { return f.stats_of(t) != from_nothing(f, t); }));
+}
+
+/// How many tiles are said to hold another wall or building than a look through all of them finds.
+int other_tiles(const Field& f) {
+  int out = 0;
+  for (int row = -1; row <= f.rows; ++row)
+    for (int col = -1; col <= f.cols; ++col) {
+      const auto w = std::ranges::find_if(f.walls, [&](const Wall& x) { return x.col == col && x.row == row; });
+      const auto b = std::ranges::find_if(f.buildings, [&](const Building& x) { return col >= x.col && col <= x.col + 1 && row >= x.row && row <= x.row + 1; });
+      out += f.defense_at({col, row}) != (w == f.walls.end() ? nullptr : &*w) || f.building_at({col, row}) != (b == f.buildings.end() ? nullptr : &*b);
+    }
+  return out;
+}
+
+} // namespace
+
+ZEN_TEST("a run is played from the command to the base's fall, and pays its stars") {
+  Play p;
+  ZEN_CHECK(p.sees("Stars 0") && p.sees("Foes: The Horde (F)"));
+  p.begin("The bend");
+  ZEN_CHECK(p.sees("Money 150") && p.sees("Wave 0 of 15, The Horde") && p.sees("1 Archer: 50"));
+  p.hire(Key::Num1, 8, 3);
+  p.hire(Key::Num1, 10, 6);
+  ZEN_CHECK(p.sees("Money 50"));
+  p.press(Key::Space);
+  p.run(30);
+  ZEN_CHECK(p.sees("Wave 1 of 15") && p.sees("Send wave (Space)") && p.sees("Keep 100"));
+  for (int wave = 2; wave <= 15 && !p.sees("The base fell"); ++wave) { // two archers do not hold for long
+    p.press(Key::Space);
+    for (int n = 0; n < 40 && !p.sees("Send wave (Space)") && !p.sees("The base fell"); ++n) p.run(5);
+  }
+  ZEN_CHECK(p.sees("The base fell"));
+  const int held = p.field().held();
+  p.click("Back to the command");
+  p.step(2);
+  ZEN_CHECK(held >= 1 && p.sees(std::format("Stars {}", held)) && p.sees(std::format("1 runs, best {} waves", held)));
+  ZEN_CHECK_SAME(p.trouble(), "");
+}
+
+ZEN_TEST("a run goes on through new code as it was") {
+  Play p;
+  p.begin("Crossroads");
+  p.hire(Key::Num1, 8, 5);
+  p.press(Key::Space);
+  p.run(12);
+  const std::string before = p.snapshot(), words = p.words();
+  p.reload();
+  p.hand();
+  p.step(1);
+  ZEN_CHECK_SAME(p.words(), words);
+  p.recall(before);
+  p.hand();
+  p.run(5);
+  const std::string on = p.snapshot();
+  p.recall(before);
+  p.run(5);
+  ZEN_CHECK(p.snapshot() == on); // the same luck too
+}
+
+ZEN_TEST("the bar and the shop come with the files a boxed field is handed, though they come after it is made") {
+  Play p(false);
+  p.begin("The bend");
+  ZEN_CHECK(p.sees("no view at field.view") && !p.sees("Send wave"));
+  p.hand();
+  p.step(1);
+  ZEN_CHECK(!p.sees("no view") && p.sees("Send wave (Space)") && p.sees("6 Warden: 60") && p.sees("Q Meteor"));
+  ZEN_CHECK(std::ranges::any_of(p.notes(), [](const std::string& n) { return n.find("field.view: 52 part(s) built") != std::string::npos; }));
+}
+
+ZEN_TEST("what is kept of a recruit's numbers is what they are worked out to be, whatever changes them") {
+  Play p;
+  p.state<Camp>()->taken = {"walls", "stonework", "lookouts", "fletchers", "gunners", "frostwrights", "veterans", "heralds"};
+  p.begin("Open ground");
+  Field& f = p.field();
+  f.money = 100000, f.lives = 100000, f.speed = 3;
+  int seen = 0;
+  const auto look = [&](const char* what) {
+    seen += int(f.towers.size());
+    if (const int n = others(f)) testing::failed(__FILE__, __LINE__, std::format("{} recruits have other numbers after {}", n, what));
+  };
+  for (int k = 0; k < 6; ++k) p.hire(Key(int(Key::Num1) + k), 6 + k % 3, 3 + k / 3);
+  look("hiring");
+  p.press(Key::Num7); // walls beside two of them
+  p.tile(5, 3), p.tile(9, 4);
+  p.press(Key::Escape);
+  look("a wall beside it");
+  for (int i = 0; i < 6; ++i) {
+    f.selected = i;
+    p.press(Key::U), p.press(i % 2 ? Key::I : Key::U), p.press(Key::U), p.press(Key::U);
+    look("an upgrade");
+  }
+  f.money = 100000;
+  f.raise(forge_building, {13, 1}), f.raise(sanctum_building, {13, 6}), f.raise(academy_building, {1, 1});
+  for (int i = 0; i < 6; ++i) {
+    f.selected = i;
+    f.equip(i), f.equip(6 + i);
+    look("gear");
+    f.equip((i + 1) % 6); // another weapon in the place of the first
+    look("other gear");
+  }
+  for (int i = 0; i < 4; ++i) f.study(i), look("a study");
+  p.press(Key::Space);
+  for (int n = 0; n < 60; ++n) {
+    if (n == 10) p.press(Key::X); // haste
+    if (n % 9 == 0) f.selected = 5, f.send_to({200 + 8.0 * n, 300}); // the warden walks, and who is near it changes
+    if (n == 30) f.towers[0].kills += 100, f.towers[1].kills += 25; // ranks
+    if (n == 40) f.towers[5].health = 0.001, f.bitten(f.towers[5], 1); // it falls, and lifts nobody
+    p.step(15);
+    look("a fight");
+  }
+  f.research.push_back("masters"), f.research.push_back("alchemists"); // as when the kept research is given back
+  look("research");
+  f.selected = 2;
+  p.press(Key::S);
+  look("one dismissed");
+  ZEN_CHECK(seen > 400);
+  ZEN_CHECK_SAME(p.trouble(), "");
+}
+
+ZEN_TEST("what stands on a tile is what a look through all of it finds, also as walls are built, taken down and broken") {
+  Play p;
+  p.begin("Open ground");
+  Field& f = p.field();
+  f.money = 100000, f.lives = 100000, f.speed = 3;
+  p.press(Key::Num7);
+  for (int row = 0; row < 8; ++row) p.tile(3, row);
+  for (int row = 2; row < 10; ++row) p.tile(7, row);
+  p.press(Key::Num8), p.tile(9, 3), p.press(Key::Num9), p.tile(9, 4), p.press(Key::Num0), p.tile(9, 5);
+  ZEN_CHECK_SAME(f.walls.size(), 19u);
+  ZEN_CHECK_SAME(other_tiles(f), 0);
+  p.press(Key::Num7);
+  p.tile(3, 2), p.tile(7, 5); // clicked again, a wall is taken down
+  ZEN_CHECK_SAME(f.walls.size(), 17u);
+  ZEN_CHECK_SAME(other_tiles(f), 0);
+  p.tile(3, 2), p.tile(7, 5);
+  f.raise(barracks_building, {11, 2}), f.raise(infirmary_building, {12, 5});
+  ZEN_CHECK_SAME(f.buildings.size(), 2u);
+  ZEN_CHECK_SAME(other_tiles(f), 0);
+  p.press(Key::Escape);
+  p.press(Key::Space);
+  p.run(1);
+  const std::size_t stood = f.walls.size();
+  const int sapper = Field::kind_named("sapper");
+  for (int n = 0; n < 12; ++n) f.add_enemy(sapper, nullptr, 0, n);
+  for (int n = 0; n < 60; ++n) {
+    p.run(0.5);
+    ZEN_CHECK_SAME(other_tiles(f), 0);
+  }
+  ZEN_CHECK(f.walls.size() < stood); // they broke through
+  ZEN_CHECK_SAME(p.trouble(), "");
+}
