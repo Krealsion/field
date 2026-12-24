@@ -1,6 +1,6 @@
 # field, a tower defense, an application for WeaverOS (README.md says how it is built and put in).
 #
-#   cmake --workflow zip            field.zip, boxed, in build/pieces: WEAVEROS_DIR and LIVING_WASI_SDK say where those are
+#   python weaveros.py make <this folder>      in the folder of WeaverOS: field.zip, for its box
 #
 # or by hand, native, with its tests:
 #

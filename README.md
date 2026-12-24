@@ -43,46 +43,35 @@ Your stars, your research and the run you are in are kept when you close it, and
 
 ## Build it
 
-On Windows, with the C++ tools of Visual Studio 2026, CMake 4.2 or newer and Git. You need the source of WeaverOS, and for the
-boxed .zip the [wasi-sdk](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34), unpacked somewhere. Say once
-where they are:
+You need the source of WeaverOS, which its installer for builders brings along, and Python. In the folder of WeaverOS, with the
+folder of this game:
 
 ```powershell
-$env:WEAVEROS_DIR = "C:\src\WeaverOS"; $env:LIVING_WASI_SDK = "C:\src\wasi-sdk-34.0-x86_64-windows"
+python weaveros.py needs applications
 ```
-
-Then, in this folder:
-
 ```powershell
-cmake --workflow zip
+python weaveros.py make C:\src\field
 ```
 
-That makes `build\pieces\field.zip`. What it stands on is fetched: [stands-on.json](stands-on.json) names
-[zengine-parts](https://github.com/Krealsion/zengine-parts) at one commit, which names Zengine, which names Loom.
+The first shows what is missing for building applications, and gets it after one yes. The second builds the game for the box in a
+minute or two, and says how it is loaded, and where `field.zip` is. No Visual Studio is wanted. What the game stands on is
+fetched: [stands-on.json](stands-on.json) names [zengine-parts](https://github.com/Krealsion/zengine-parts) at one commit, which names Zengine,
+which names Loom.
 
 ## Change it
 
 The whole game is [field.cpp](field.cpp), and nearly all of what you may want to change stands at its top as text and tables:
 the foes, the recruits and their trees, the waves, the maps and the research. The bar and the shop are
-[assets/field.view](assets/field.view), which says itself what can be written in it. Build it native and load it once,
-and it changes in its window each time you build:
-
-```powershell
-cmake -S . -B build -DWEAVEROS_DIR=C:\src\WeaverOS
-```
-```powershell
-cmake --build build --config Release --parallel
-```
-```text
-load field "C:\src\field\build\Release\field.dll" --watch --assets "C:\src\field\assets"
-```
+[assets/field.view](assets/field.view), which says itself what can be written in it. Load what `make` built once, with the line it says, and the window
+changes each time you `make` it again.
 
 - **What is kept is found by names:** `field`, under which it is loaded, the classes `Camp` and `Field`, and every name under a
   `ZEN_KEEP`. Leave them, or what people have won is lost.
 - **A box ends an update after 200 million steps.** With 40 recruits and 300 foes at speed x3 one takes 62 million at most. So
   what every foe asks of every recruit is looked up, and not worked out again.
-- **Its tests:** `ctest --test-dir build -C Release -L field --output-on-failure`. They play it without a window.
-  `python tests/in_a_session.py <WeaverOS> build` tries the boxed one in a session of its own.
+- **Its tests** play it without a window. They want Visual Studio's C++ tools: `cmake -S . -B build -DWEAVEROS_DIR=C:\src\WeaverOS`,
+  `cmake --build build --config Release --parallel`, and `ctest --test-dir build -C Release -L field --output-on-failure`. Then
+  `python tests/in_a_session.py C:\src\WeaverOS build` tries the boxed one too, where `-DLIVING_WASI_SDK` was given, in a session of its own.
 - **Is it too hard now, or too easy?** `bot.py` plays a running field by one of the [plans](plans) and says how each wave went.
 
 ## What is in it, and from whom
