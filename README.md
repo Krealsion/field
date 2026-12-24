@@ -69,7 +69,8 @@ changes each time you `make` it again.
   `ZEN_KEEP`. Leave them, or what people have won is lost.
 - **A box ends an update after 200 million steps.** With 40 recruits and 300 foes at speed x3 one takes 62 million at most. So
   what every foe asks of every recruit is looked up, and not worked out again.
-- **Its tests** play it without a window. They want Visual Studio's C++ tools: `cmake -S . -B build -DWEAVEROS_DIR=C:\src\WeaverOS`,
+- **Its tests** play it without a window. They want a compiler of their own: Visual Studio's C++ tools, or on Linux GCC 14, which
+  WeaverOS's `weaveros.py needs build` gets and `weaveros.py needs --shell` names for CMake. `cmake -S . -B build -DWEAVEROS_DIR=C:\src\WeaverOS`,
   `cmake --build build --config Release --parallel`, and `ctest --test-dir build -C Release -L field --output-on-failure`. Then
   `python tests/in_a_session.py C:\src\WeaverOS build` tries the boxed one too, where `-DLIVING_WASI_SDK` was given, in a session of its own.
 - **Is it too hard now, or too easy?** `bot.py` plays a running field by one of the [plans](plans) and says how each wave went.
