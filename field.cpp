@@ -921,9 +921,10 @@ public:
     view_holder = &root.add<Layout>().width(fill()).height(fill());
     open_view();
 
-    auto& panel = root.add<Layout>().panel().spacing(8).width(270).pin(Spot::TopRight, {-8, 60});
+    // It ends above the powers in the corner under it, also with two upgrades on offer.
+    auto& panel = root.add<Layout>().panel().spacing(6).width(270).pin(Spot::TopRight, {-8, 60});
     panel.shown_when([this] { return selected_tower() != nullptr; });
-    panel.add<Text>([this] { return describe_selected(); });
+    panel.add<Text>([this] { return describe_selected(); }).text_size(16);
     for (int i = 0; i < 2; ++i) {
       panel.add<Button>([this, i] {
              const living::Node* n = offered(i);
@@ -939,11 +940,13 @@ public:
     }
     panel.add<Button>([this] { return std::format("Aim at: {} (T)", aim_name()); })
         .width(fill())
+        .text_size(15)
         .on_click([this] { retarget(); });
     panel.add<Button>([this] { return std::format("Dismiss (S): {}", sell_price()); })
         .width(fill())
+        .text_size(15)
         .on_click([this] { sell(); });
-    panel.add<Button>("Back to the recruits (Esc)").width(fill()).on_click([this] { selected = -1, party.clear(); });
+    panel.add<Button>("Back to the recruits (Esc)").width(fill()).text_size(15).on_click([this] { selected = -1, party.clear(); });
 
     auto& coming = root.add<Layout>().panel().spacing(6).width(270).pin(Spot::TopRight, {-8, 60});
     coming.shown_when([this] { return selected_tower() == nullptr && !over() && shown_wave() >= 0; });

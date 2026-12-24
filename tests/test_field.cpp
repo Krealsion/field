@@ -306,3 +306,20 @@ ZEN_TEST("who has never held a run is told what to do next, one step at a time, 
   ZEN_CHECK(p.field().view_box().moved(p.field().cam).contains(p.field().exit_point)); // it begins at the keep
   ZEN_CHECK_SAME(p.trouble(), "");
 }
+
+ZEN_TEST("a recruit's panel leaves the powers in sight, with two upgrades on offer") {
+  Play p;
+  p.begin("The bend");
+  Field& f = p.field();
+  f.money = 10000;
+  p.press(Key::Num5); // a mage: the most is said of it
+  p.press(Key::U);
+  p.step(2);
+  ZEN_CHECK(f.offered(0) && f.offered(1));
+  double lowest = 0, powers = 1e9;
+  for (const Mark& m : p.marks()) {
+    if (m.text == "Back to the recruits (Esc)") lowest = m.covers().bottom();
+    if (m.text.starts_with("Q Meteor")) powers = m.covers().y;
+  }
+  ZEN_CHECK(lowest > 0 && lowest + 14 < powers);
+}
