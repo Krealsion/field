@@ -1410,6 +1410,7 @@ private:
   void ready() const {
     if (prepared && prepared_for == research) return;
     prepared = true, prepared_for = research;
+    numbers.clear(); // they were worked out from the research before
     rules = research_tree.apply(living::apply({}, research_effects), research);
     for (std::size_t k = 0; k < tower_kinds.size(); ++k) {
       // A tower's numbers: the common ones, its own, then the research's for its kind.
@@ -1528,6 +1529,9 @@ private:
   int laid_for = -1;                ///< the map the ways were laid for; -1: not yet
   int ways_version = 0;             ///< one more each time they are laid again
   std::size_t laid_walls = 0;
+  /// What stands on each tile, by its index: the first of `walls` and of `buildings` there, or -1. A foe asks at every
+  /// step, and a way looks at every tile of the board, so neither goes through all of them.
+  std::vector<int> wall_on, building_on;
   /// The ways laid again only when the map or the defenses changed.
   void ensure_ways() {
     if (laid_for != map || laid_walls != walls.size() + 1000 * buildings.size())
@@ -1569,45 +1573,73 @@ private:
     return -1;
   }
   static bool flies(const Enemy& e) { return enemy_kinds[e.kind].flies; }
-  /// A tower's numbers: its kind's, then its tree's; then a lookout's reach, beside a wall.
-  /// A recruit's numbers, worked out once a step (`forget_stats` at each step's start and when a
-  /// recruit changes) and kept by its id: every foe asks them of every recruit, every step.
+  /// What lifts a recruit's numbers for now, beyond what it is and carries.
+  struct Lift {
+    double damage = 0, faster = 0, reach = 0, pierce = 0; ///< from the banners in reach
+    bool drill = false, medicine = false, march = false, haste = false;
+    int rank = 0;
+    double lookout = 0; ///< a lookout's reach, beside a wall
+    bool operator==(const Lift&) const = default;
+  };
+  /// A recruit's numbers as they were last worked out, and what for.
+  struct Numbers {
+    int step = -1; ///< the step they were last asked for in
+    int kind = -1;
+    std::vector<std::string> taken, gear;
+    living::Stats own, now; ///< its kind's, its tree's and its gear's; and those lifted (none: not worked out yet)
+    double aura = 0;        ///< a banner's reach and what it gives, which gear does not change
+    Lift gives, lift;
+  };
+  /// A recruit's numbers, looked at once a step, when they are first asked for (`forget_stats` at each step's start and
+  /// when a recruit changes), and kept by its id: every foe asks them of every recruit, every step. They are worked out
+  /// again only when something they come from is another than it was, since that was most of what a big fight cost.
   const living::Stats& stats_of(const Tower& t) const {
-    if (t.id != 0)
-      if (const auto at = stat_cache.find(t.id); at != stat_cache.end()) return at->second;
-    living::Stats s = work_out_stats(t);
-    if (t.id == 0) return scratch_stats = std::move(s);
-    return stat_cache[t.id] = std::move(s);
+    ready();
+    Numbers& n = numbers[key_of(t)];
+    if (n.step == stats_step && !n.now.empty()) return n.now;
+    n.step = stats_step;
+    own_numbers(t, n);
+    if (const Lift lift = lift_of(t); n.now.empty() || lift != n.lift) n.lift = lift, n.now = lifted(n.own, lift);
+    return n.now;
   }
-  void forget_stats() const { stat_cache.clear(); }
-  mutable std::unordered_map<int, living::Stats> stat_cache;
-  mutable living::Stats scratch_stats;
-  living::Stats work_out_stats(const Tower& t) const {
-    living::Stats s = trees[t.kind].apply(base_of(t.kind), t.taken);
+  void forget_stats() const { ++stats_step; }
+  mutable int stats_step = 0;
+  mutable std::unordered_map<int, Numbers> numbers;
+  /// By its id, or by its place among the others before it has one.
+  int key_of(const Tower& t) const { return t.id != 0 ? t.id : -1 - int(&t - towers.data()); }
+  /// Makes `n` a recruit's own numbers, its kind's, its tree's and its gear's, where they were for something else.
+  void own_numbers(const Tower& t, Numbers& n) const {
+    if (n.kind == t.kind && n.taken == t.taken && n.gear == t.gear) return;
+    n.kind = t.kind, n.taken = t.taken, n.gear = t.gear, n.now.clear();
+    n.own = trees[t.kind].apply(base_of(t.kind), t.taken);
+    n.aura = get(n.own, "aura");
+    n.gives = {.damage = get(n.own, "aura_damage"), .faster = get(n.own, "aura_speed"), .reach = get(n.own, "aura_range"),
+               .pierce = get(n.own, "aura_pierce")};
     for (const std::string& id : t.gear)
-      if (const int i = item_named(id); i >= 0) s = living::apply(s, item_effects()[std::size_t(i)]);
-    if (get(s, "support") <= 0) {
-      // Banners in reach: the best of each kind of aura, not their sum, as Warcraft's auras.
-      double damage = 0, faster = 0, reach = 0, pierce = 0;
-      for (const Tower& b : towers) {
-        if (&b == &t || b.kind != banner_kind || down(b)) continue;
-        const living::Stats bs = trees[b.kind].apply(base_of(b.kind), b.taken);
-        if (center_of(b).distance_to(center_of(t)) > get(bs, "aura") * tile + 1) continue;
-        damage = std::max(damage, get(bs, "aura_damage")), faster = std::max(faster, get(bs, "aura_speed"));
-        reach = std::max(reach, get(bs, "aura_range")), pierce = std::max(pierce, get(bs, "aura_pierce"));
-      }
-      s["damage"] *= 1 + damage, s["reload"] /= 1 + faster, s["range"] += reach, s["pierce"] += pierce;
+      if (const int i = item_named(id); i >= 0) n.own = living::apply(std::move(n.own), item_effects()[std::size_t(i)]);
+  }
+  Lift lift_of(const Tower& t) const {
+    Lift l{.drill = studied("drill"), .medicine = studied("medicine"), .march = studied("march"), .haste = haste_left > 0, .rank = rank_of(t)};
+    // Banners in reach: the best of each kind of aura, not their sum, as Warcraft's auras.
+    for (const Tower& b : towers) {
+      if (&b == &t || b.kind != banner_kind || down(b)) continue;
+      Numbers& n = numbers[key_of(b)];
+      own_numbers(b, n);
+      if (center_of(b).distance_to(center_of(t)) > n.aura * tile + 1) continue;
+      l.damage = std::max(l.damage, n.gives.damage), l.faster = std::max(l.faster, n.gives.faster);
+      l.reach = std::max(l.reach, n.gives.reach), l.pierce = std::max(l.pierce, n.gives.pierce);
     }
-    if (studied("drill")) s["damage"] *= 1.1;
-    if (studied("medicine")) s["regen"] += 4;
-    if (studied("march")) s["pace"] *= 1.25;
-    if (haste_left > 0) s["reload"] /= 1.5, s["pace"] *= 1.5;
-    if (const int rank = rank_of(t); rank > 0) {
-      if (const auto d = s.find("damage"); d != s.end()) d->second *= 1 + rank_damage * rank;
-      if (const auto h = s.find("hp"); h != s.end()) h->second *= 1 + 0.15 * rank;
-    }
-    if (const double more = rule("lookout"); more > 0 && beside_wall(t))
-      if (const auto r = s.find("range"); r != s.end()) r->second *= 1 + more;
+    if (const double more = rule("lookout"); more > 0 && beside_wall(t)) l.lookout = more;
+    return l;
+  }
+  static living::Stats lifted(living::Stats s, const Lift& l) {
+    s["damage"] *= 1 + l.damage, s["reload"] /= 1 + l.faster, s["range"] += l.reach, s["pierce"] += l.pierce;
+    if (l.drill) s["damage"] *= 1.1;
+    if (l.medicine) s["regen"] += 4;
+    if (l.march) s["pace"] *= 1.25;
+    if (l.haste) s["reload"] /= 1.5, s["pace"] *= 1.5;
+    if (l.rank > 0) s["damage"] *= 1 + rank_damage * l.rank, s["hp"] *= 1 + 0.15 * l.rank;
+    if (l.lookout > 0) s["range"] *= 1 + l.lookout;
     return s;
   }
   static int rank_of(const Tower& t) {
@@ -1616,7 +1648,8 @@ private:
     return rank;
   }
   bool wall_at(living::Cell c) const {
-    return std::ranges::any_of(walls, [&](const Wall& w) { return w.col == c.col && w.row == c.row && w.kind == wall_defense; });
+    const Wall* w = defense_at(c);
+    return w && w->kind == wall_defense;
   }
   bool beside_wall(const Tower& t) const {
     return wall_at({t.col + 1, t.row}) || wall_at({t.col - 1, t.row}) || wall_at({t.col, t.row + 1}) || wall_at({t.col, t.row - 1});
@@ -1628,9 +1661,11 @@ private:
   bool raising() const { return choice >= building_choice && choice < building_choice + building_kinds; }
   /// The building on a tile, if any.
   const Building* building_at(living::Cell c) const {
-    for (const Building& b : buildings)
-      if (c.col >= b.col && c.col <= b.col + 1 && c.row >= b.row && c.row <= b.row + 1) return &b;
-    return nullptr;
+    const int i = on_tile(building_on, c);
+    return i < 0 ? nullptr : &buildings[std::size_t(i)];
+  }
+  int on_tile(const std::vector<int>& what, living::Cell c) const {
+    return board().inside(c) && !what.empty() ? what[std::size_t(board().index(c))] : -1;
   }
   bool has(int kind) const {
     return std::ranges::any_of(buildings, [&](const Building& b) { return b.kind == kind; });
@@ -1699,13 +1734,10 @@ private:
     if (c.row >= int(lines.size()) || c.col >= int(lines[std::size_t(c.row)].size())) return 'x';
     return lines[std::size_t(c.row)][std::size_t(c.col)];
   }
-  bool built_on(living::Cell c) const {
-    return std::ranges::any_of(walls, [&](const Wall& w) { return w.col == c.col && w.row == c.row; });
-  }
+  bool built_on(living::Cell c) const { return defense_at(c) != nullptr; }
   const Wall* defense_at(living::Cell c) const {
-    for (const Wall& w : walls)
-      if (w.col == c.col && w.row == c.row) return &w;
-    return nullptr;
+    const int i = on_tile(wall_on, c);
+    return i < 0 ? nullptr : &walls[std::size_t(i)];
   }
   static bool is_keep(char t) { return t == 'K' || t == 'B'; }
   /// Ground a foe on foot may walk at all (a path, a way in, the keep, or open ground), defenses aside.
@@ -1749,6 +1781,12 @@ private:
     rows = int(lines.size()), cols = lines.empty() ? 16 : int(lines.front().size());
     laid_for = map, ++ways_version;
     const living::Grid b = board();
+    wall_on.assign(std::size_t(b.count()), -1), building_on.assign(std::size_t(b.count()), -1);
+    for (int i = int(walls.size()) - 1; i >= 0; --i)
+      if (b.inside({walls[std::size_t(i)].col, walls[std::size_t(i)].row})) wall_on[std::size_t(b.index({walls[std::size_t(i)].col, walls[std::size_t(i)].row}))] = i;
+    for (int i = int(buildings.size()) - 1; i >= 0; --i)
+      for (int n = 0; n < 4; ++n)
+        if (const living::Cell c{buildings[std::size_t(i)].col + n % 2, buildings[std::size_t(i)].row + n / 2}; b.inside(c)) building_on[std::size_t(b.index(c))] = i;
     entries.clear(), entry_points.clear();
     for (int r = 0; r < rows; ++r)
       for (int c = 0; c < cols; ++c) {
@@ -2064,6 +2102,7 @@ private:
   void sell() {
     if (!selected_tower()) return;
     money += sell_price();
+    numbers.erase(key_of(towers[std::size_t(selected)]));
     towers.erase(towers.begin() + selected);
     selected = -1, party.clear();
     lay_ways();
@@ -2328,12 +2367,12 @@ private:
         if (!now) {
           double best = k.role == brawler_role ? tile * 3 : 1e18;
           for (Tower& t : towers) {
-            if (down(t) || !can_reach(e, t)) continue;
+            if (down(t)) continue;
             const double score = k.role == brawler_role
                                      ? t.at.distance_to(e.at)
                                      : t.health / std::max(1.0, get(stats_of(t), "hp")) * (get(stats_of(t), "block") > 1 ? 3 : 1) * 1e6 +
                                            t.at.distance_to(e.at);
-            if (score < best) best = score, now = &t;
+            if (score < best && can_reach(e, t)) best = score, now = &t;
           }
         }
       }
@@ -2468,9 +2507,17 @@ private:
     e.unhit_for = 0;
     if (from == 0) return;
     e.last_by = from;
-    for (Tower& t : towers)
-      if (t.id == from) t.dealt += std::min(amount, had);
+    if (Tower* t = recruit_of(from)) t->dealt += std::min(amount, had);
   }
+  /// The recruit with an id, standing or fallen. A fire's and a blast's hits are many and all of one, so the one found
+  /// last is looked at first.
+  Tower* recruit_of(int id) {
+    if (found_last < towers.size() && towers[found_last].id == id) return &towers[found_last];
+    for (std::size_t i = 0; i < towers.size(); ++i)
+      if (towers[i].id == id) return found_last = i, &towers[i];
+    return nullptr;
+  }
+  std::size_t found_last = 0;
   /// A hit: armor (less what is stripped and what pierces it, none for magic) is taken off first,
   /// down to one.
   void hurt(Enemy& e, double damage, double pierce, int from, bool magic = false, double shield_mult = 1) {
