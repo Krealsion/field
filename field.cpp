@@ -813,6 +813,18 @@ struct Arc {
   ZEN_KEEP(from, to, left);
 };
 
+// ---- what is heard: every tone of the game is made by `heard` ----
+/// How loud the whole game is, and the one number to change for it. It is what the tones of WeaverOS's tutorial have, so
+/// that whoever turned the PC up for those is not startled by these.
+constexpr double loudness = 0.16;
+/// A tone that slides from one pitch to another, in hertz. As a sine it begins without a click.
+Tone heard(double from, double to, double seconds, Tone::Wave wave = Tone::Wave::Sine) {
+  return {.from = from, .to = to, .seconds = seconds, .wave = wave, .volume = loudness};
+}
+/// Seconds that a blow on the keep sounds. It stands out by its tone, the only triangle, and not by its force: of the blows
+/// that fall while one sounds none is heard, so that a crowd at the keep is no louder than one foe.
+constexpr double blow_sounds = 0.2;
+
 class Field;
 
 /// The command: between runs, where stars won are spent on research that every run after starts
@@ -866,6 +878,7 @@ public:
   std::vector<std::string> research; ///< taken in the command when this run began
   double meteor_wait = 0, blizzard_wait = 0, overcharge_wait = 0; ///< seconds of waves before each is back
   double overcharge_left = 0, flash = 0;
+  double blow_heard = -1; ///< when a blow on the keep was last heard, by `time()`
   bool aiming = false; ///< a meteor waits for a click on the board
   int speed = 1;       ///< 1, 2 or 3: how fast the world goes
   bool endless = false; ///< every written wave held, and holding on against grown ones
@@ -1524,7 +1537,7 @@ private:
     m.hit = {.damage = rule("meteor_damage"), .splash = rule("meteor_radius") * tile, .burn = meteor_burn, .burn_time = 3,
              .air = true};
     shots.push_back(std::move(m));
-    play(Tone{.from = 900, .to = 120, .seconds = 0.5});
+    play(heard(900, 120, 0.5));
   }
   /// A spell from the sanctum: aimed ones wait for a click; Haste is cast at once.
   void ready_spell(int spell) {
@@ -1537,7 +1550,7 @@ private:
     if (!has(sanctum_building) || haste_wait > 0 || over()) return;
     haste_wait = haste_every, haste_left = 8;
     log("Haste: every hero half again as quick, for 8 s");
-    play(Tone{.from = 500, .to = 1000, .seconds = 0.2});
+    play(heard(500, 1000, 0.2));
   }
   void cast(Vector2 at) {
     const int spell = std::exchange(spell_aim, no_spell);
@@ -1583,13 +1596,13 @@ private:
       }
     }
     log("Blizzard: {} foes frozen", enemies.size());
-    play(Tone{.from = 1400, .to = 700, .seconds = 0.4});
+    play(heard(1400, 700, 0.4));
   }
   void overcharge() {
     if (rule("overcharge") <= 0 || overcharge_wait > 0 || over()) return;
     overcharge_wait = overcharge_every * rule("cooldown");
     overcharge_left = overcharge_for;
-    play(Tone{.from = 300, .to = 1200, .seconds = 0.3});
+    play(heard(300, 1200, 0.3));
   }
   std::vector<Cell> entries; ///< the ways in, 'A' on the map; foes take them in turn
   std::vector<Vector2> entry_points; ///< a tile off the board, beyond each
@@ -1768,7 +1781,7 @@ private:
     buildings.push_back({at.col, at.row, kind});
     log("{} raised at {},{}: {}", info.name, at.col, at.row, info.says);
     lay_ways();
-    play(Tone{.from = 260, .to = 520, .seconds = 0.15});
+    play(heard(260, 520, 0.15));
   }
   void study(int i) {
     const Study& st = studies_offered[std::size_t(i)];
@@ -1993,7 +2006,7 @@ private:
     towers.push_back(std::move(t));
     selected = int(towers.size()) - 1, party.clear();
     choice = -1;
-    play(Tone{.from = 300, .to = 520, .seconds = 0.06});
+    play(heard(300, 520, 0.06));
   }
   /// Sends the chosen recruits to a point, as freely as a person points: the selected one to it,
   /// the party in a ring about it.
@@ -2087,7 +2100,7 @@ private:
       money -= defense_cost(kind);
       walls.push_back({cell->col, cell->row, kind});
       lay_ways();
-      play(Tone{.from = 200, .to = 260, .seconds = 0.05});
+      play(heard(200, 260, 0.05));
       return;
     }
     // A recruit clicked is chosen (with Shift, added to the party, or taken out of it); ground
@@ -2169,7 +2182,7 @@ private:
     money -= cost, t->spent += cost;
     t->taken.push_back(n->id);
     log("{} became {}", tower_kinds[t->kind].name, n->name);
-    play(Tone{.from = 440, .to = 880, .seconds = 0.1});
+    play(heard(440, 880, 0.1));
   }
   int sell_price() const {
     const Tower* t = selected_tower();
@@ -2513,7 +2526,7 @@ private:
         wound(e, garrison * (1 + 0.2 * std::max(0, wave)) * dt, 0);
         if ((e.siege_wait -= dt) <= 0) {
           lives -= std::max(1, k.lives), e.siege_wait = siege_every * (k.boss ? 1.5 : 1);
-          play(Tone{.from = 220, .to = 110, .seconds = 0.12});
+          if (time() - blow_heard >= blow_sounds) blow_heard = time(), play(heard(440, 220, blow_sounds, Tone::Wave::Triangle));
         }
         continue;
       }
@@ -3320,7 +3333,7 @@ void Camp::buy(int i) {
   stars -= n.cost;
   taken.push_back(n.id);
   log("Researched {}", n.name);
-  play(Tone{.from = 520, .to = 1040, .seconds = 0.12});
+  play(heard(520, 1040, 0.12));
 }
 
 void Camp::begin_run(int map) {

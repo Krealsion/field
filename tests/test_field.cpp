@@ -389,3 +389,44 @@ ZEN_TEST("every word stays in its panel, also late in a run, when the numbers ar
   }
   ZEN_CHECK_SAME(found, "");
 }
+
+ZEN_TEST("all that is heard is as loud as the tutorial and begins softly, and a crowd at the keep is no louder than one foe") {
+  constexpr double tutorials = 0.16; // first-steps, `sing`
+  Play p;
+  Camp& c = *p.state<Camp>();
+  c.stars = 9999;
+  c.buy(0);
+  c.taken = {"walls", "stonework", "meteors", "salvage", "overcharge", "blizzard"};
+  p.begin("The Keep");
+  Field& f = p.field();
+  f.money = 100000, f.lives = 100000;
+  f.raise(sanctum_building, {10, 1});
+  ZEN_CHECK(f.has(sanctum_building));
+  p.hire(Key::Num1, 5, 2);
+  f.selected = 0, f.take(0);
+  p.press(Key::Num7), p.tile(3, 3), p.press(Key::Escape);
+  f.drop_meteor(f.exit_point), f.haste(), f.blizzard(), f.overcharge();
+  p.step(1);
+  std::string heard_from;
+  for (const auto& s : p.sounds()) heard_from += std::format("{} ", s.from);
+  ZEN_CHECK_SAME(heard_from, "520 260 300 440 200 900 500 1400 300 "); // all but the blow on the keep
+  // Thirty foes at the keep at the greatest speed, each with its blow at another time.
+  for (int n = 0; n < 30; ++n) f.add_enemy(0), f.enemies.back().sieging = true, f.enemies.back().health = 1e9, f.enemies.back().siege_wait = 0.07 * n;
+  f.speed = 3;
+  const int before = f.lives;
+  double sounding = 0;
+  int blows = 0, over_another = 0;
+  for (int n = 0; n < 180; ++n, sounding -= 1.0 / 60) {
+    const std::size_t had = p.sounds().size();
+    p.step(1);
+    for (std::size_t i = had; i < p.sounds().size(); ++i) ++blows, over_another += sounding > 0.001, sounding = p.sounds()[i].seconds;
+  }
+  ZEN_CHECK(before - f.lives > 100); // so many blows fell in these three seconds
+  ZEN_CHECK(blows >= 10 && over_another == 0);
+  int louder = 0, harsh = 0;
+  for (const auto& s : p.sounds())
+    louder += s.volume != tutorials, harsh += Tone::Wave(s.wave) != Tone::Wave::Sine && Tone::Wave(s.wave) != Tone::Wave::Triangle;
+  ZEN_CHECK_SAME(louder, 0);
+  ZEN_CHECK_SAME(harsh, 0); // a square clicks at every turn
+  ZEN_CHECK_SAME(p.trouble(), "");
+}
